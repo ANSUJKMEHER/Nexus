@@ -14,6 +14,7 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
+  Legend,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -386,6 +387,7 @@ export default function App() {
                     <XAxis dataKey="channelCode" stroke="#94a3b8" />
                     <YAxis stroke="#94a3b8" />
                     <Tooltip contentStyle={{ backgroundColor: "#0f172a", borderColor: "#334155" }} />
+                    <Legend wrapperStyle={{ fontSize: "12px", color: "#cbd5e1" }} />
                     <Bar dataKey="synced" fill="#10b981" name="Synced" />
                     <Bar dataKey="pending" fill="#38bdf8" name="Pending" />
                     <Bar dataKey="retrying" fill="#f59e0b" name="Retrying" />
@@ -452,7 +454,9 @@ export default function App() {
                       <td className="px-4 py-2.5">{r.confirmedDirect}</td>
                       <td className="px-4 py-2.5">{r.confirmedChannel}</td>
                       <td className="px-4 py-2.5">{r.heldQty}</td>
-                      <td className={`px-4 py-2.5 font-semibold ${r.availableQty < 0 ? "text-rose-400" : "text-emerald-400"}`}>
+                      <td className={`px-4 py-2.5 font-semibold ${
+                        r.availableQty < 0 ? "text-rose-400" : r.availableQty === 0 ? "text-amber-400" : "text-emerald-400"
+                      }`}>
                         {r.availableQty}
                       </td>
                       <td className="px-4 py-2.5 font-mono text-xs text-slate-300">
@@ -720,7 +724,7 @@ export default function App() {
                         type="range"
                         min={0}
                         max={2000}
-                        step={50}
+                        step={5}
                         value={fp.latencyMs}
                         aria-label={`Latency milliseconds for ${ch}`}
                         onChange={(e) => toggleFault.mutate({ ch, patch: { latencyMs: Number(e.target.value) } })}
