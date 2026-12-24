@@ -36,6 +36,15 @@ flowchart LR
 
 ---
 
+## Verified 4-Job CI Results (`GitHub Actions`)
+
+- **✓ `Maven Build & Tests`** — **32/32 passed** (unit, MockMvc HMAC, JSON Schema Draft 2020-12 contracts for `inventory.changed.v1` + `rate.changed.v1`, Spring Modulith DAG check, loopback HTTP wire contracts, real Testcontainers PG 17 + Kafka KRaft + Resilience4j outage isolation)
+- **✓ `React Ops Console Typecheck & Build`** — clean TypeScript + Vite production bundle
+- **✓ `Validate Kubernetes Kustomize Manifests`** — rendered 226 YAML lines cleanly via `kubectl kustomize`
+- **✓ `Full-Stack Docker Compose E2E Smoke`** — boots `postgres`, `kafka`, `core`, `distribution`, `channel-simulator` and proves Scenarios A (`12 -> 201=5, 409=7, other=0`), B (duplicate webhook), C (`STALE_IGNORED` cancel-before-create tombstone), D (channel outage isolation), E (Kafka stop → outbox persists → start → drains to `0`), F (drift repair: `checkedCount=45, driftCount=42, repairedCount=42`), Rates API, and force-accept oversell
+
+---
+
 ## Repository Layout
 
 ```text

@@ -20,6 +20,7 @@ import {
   YAxis,
 } from "recharts";
 import { nexusApi, type ChannelHealthView } from "./api";
+import { createInitialDemoState, type DemoState } from "./demoData";
 
 type TabId = "overview" | "inventory" | "sync" | "incidents" | "chaos";
 
@@ -45,108 +46,243 @@ export default function App() {
   const [tab, setTab] = useState<TabId>("overview");
   const [feedback, setFeedback] = useState<string | null>(null);
   const [rateInput, setRateInput] = useState<string>("9500");
+  const [demoMode, setDemoMode] = useState<boolean>(
+    () => new URLSearchParams(window.location.search).get("demo") === "1",
+  );
+  const [demo, setDemo] = useState<DemoState>(() => createInitialDemoState());
   const qc = useQueryClient();
 
-  const summary = useQuery({ queryKey: ["summary"], queryFn: nexusApi.getCoreSummary });
-  const health = useQuery({ queryKey: ["health"], queryFn: nexusApi.getChannelHealth });
+  const summary = useQuery({ queryKey: ["summary"], queryFn: nexusApi.getCoreSummary, enabled: !demoMode });
+  const health = useQuery({ queryKey: ["health"], queryFn: nexusApi.getChannelHealth, enabled: !demoMode });
   const availability = useQuery({
     queryKey: ["availability"],
     queryFn: () => nexusApi.getAvailability(DEMO_PROPERTY_ID, isoPlusDays(0), isoPlusDays(6)),
+    enabled: !demoMode,
   });
   const rates = useQuery({
     queryKey: ["rates"],
     queryFn: () => nexusApi.getRates(DEMO_PROPERTY_ID, isoPlusDays(0), isoPlusDays(6)),
+    enabled: !demoMode,
   });
+  const reservations = useQuery({ queryKey: ["reservations"], queryFn: nexusApi.getReservations, enabled: !demoMode });
+  const incidents = useQuery({ queryKey: ["incidents"], queryFn: nexusApi.getIncidents, enabled: !demoMode });
+  const inbound = useQuery({ queryKey: ["inbound"], queryFn: nexusApi.getInboundMessages, enabled: !demoMode });
+  const dlq = useQuery({ queryKey: ["dlq"], queryFn: nexusApi.getDeadLetters, enabled: !demoMode });
+  const reconciliations = useQuery({ queryKey: ["reconciliations"], queryFn: nexusApi.getReconciliations, enabled: !demoMode });
+  const faults = useQuery({ queryKey: ["faults"], queryFn: nexusApi.getFaults, enabled: !demoMode });
+
+  const viewSummary = demoMode ? demo.summary : summary.data;
+  const viewHealth: ChannelHealthView[] = demoMode ? demo.health : (health.data ?? []);
+  const viewInventory = demoMode ? demo.inventory : (availability.data ?? []);
+  const viewRates = demoMode ? demo.rates : (rates.data ?? []);
+  const viewReservations = demoMode ? demo.reservations : (reservations.data ?? []);
+  const viewIncidents = demoMode ? demo.incidents : (incidents.data ?? []);
+  const viewInbound = demoMode ? demo.inbound : (inbound.data ?? []);
+  const viewDlq = demoMode ? demo.dlq : (dlq.data ?? []);
+  const viewReconciliations = demoMode ? demo.reconciliations : (reconciliations.data ?? []);
+  const viewFaults = demoMode ? demo.faults : (faults.data ?? {});
+
   const rateByKey = new Map(
-    (rates.data ?? []).map((rt) => [`${rt.roomTypeId}:${rt.stayDate}`, rt]),
+    viewRates.map((rt) => [`${rt.roomTypeId}:${rt.stayDate}`, rt]),
   );
-  const reservations = useQuery({ queryKey: ["reservations"], queryFn: nexusApi.getReservations });
-  const incidents = useQuery({ queryKey: ["incidents"], queryFn: nexusApi.getIncidents });
-  const inbound = useQuery({ queryKey: ["inbound"], queryFn: nexusApi.getInboundMessages });
-  const dlq = useQuery({ queryKey: ["dlq"], queryFn: nexusApi.getDeadLetters });
-  const reconciliations = useQuery({ queryKey: ["reconciliations"], queryFn: nexusApi.getReconciliations });
-  const faults = useQuery({ queryKey: ["faults"], queryFn: nexusApi.getFaults });
-
-  const updateBarRate = useMutation({
-    mutationFn: (majorPrice: number) =>
-      nexusApi.updateRates(DEMO_ROOM_ID, DEMO_RATE_PLAN_ID, isoPlusDays(0), isoPlusDays(6), Math.round(majorPrice * 100), "INR"),
-    onSuccess: () => {
-      notify("Updated 7-day BAR rate and emitted rate.changed.v1 outbox events");
-      qc.invalidateQueries({ queryKey: ["rates"] });
-    },
-    onError: (e: Error) => notify(`Rate update failed: ${e.message}`),
-  });
-
-  const toggleStop = useMutation({
-    mutationFn: ({ roomTypeId, stayDate, stopSell }: { roomTypeId: string; stayDate: string; stopSell: boolean }) =>
-      nexusApi.toggleStopSell(roomTypeId, stayDate, stopSell),
-    onSuccess: (_, v) => {
-      notify(`${v.stopSell ? "Enabled" : "Cleared"} STOP_SELL for ${v.stayDate}`);
-      qc.invalidateQueries({ queryKey: ["availability"] });
-    },
-  });
 
   const notify = (msg: string) => {
     setFeedback(msg);
     setTimeout(() => setFeedback(null), 5000);
   };
 
+  const updateBarRate = useMutation({
+    mutationFn: async (majorPrice: number) => {
+      if (demoMode) {
+        setDemo((prev) => ({
+          ...prev,
+          rates: prev.rates.map((rt) =>
+            rt.roomTypeId === DEMO_ROOM_ID ? { ...rt, priceMinor: Math.round(majorPrice * 100) } : rt,
+          ),
+        }));
+        return;
+      }
+      return nexusApi.updateRates(DEMO_ROOM_ID, DEMO_RATE_PLAN_ID, isoPlusDays(0), isoPlusDays(6), Math.round(majorPrice * 100), "INR");
+    },
+    onSuccess: () => {
+      notify(`Updated 7-day BAR rate to INR ${rateInput}${demoMode ? " (Demo Preview)" : " and emitted rate.changed.v1 outbox events"}`);
+      if (!demoMode) qc.invalidateQueries({ queryKey: ["rates"] });
+    },
+    onError: (e: Error) => notify(`Rate update failed: ${e.message}`),
+  });
+
+  const toggleStop = useMutation({
+    mutationFn: async ({ roomTypeId, stayDate, stopSell }: { roomTypeId: string; stayDate: string; stopSell: boolean }) => {
+      if (demoMode) {
+        setDemo((prev) => ({
+          ...prev,
+          inventory: prev.inventory.map((r) =>
+            r.roomTypeId === roomTypeId && r.stayDate === stayDate ? { ...r, stopSell, version: r.version + 1 } : r,
+          ),
+        }));
+        return;
+      }
+      return nexusApi.toggleStopSell(roomTypeId, stayDate, stopSell);
+    },
+    onSuccess: (_, v) => {
+      notify(`${v.stopSell ? "Enabled" : "Cleared"} STOP_SELL for ${v.stayDate}`);
+      if (!demoMode) qc.invalidateQueries({ queryKey: ["availability"] });
+    },
+  });
+
   const quickBook = useMutation({
-    mutationFn: (stayDate: string) => nexusApi.createQuickBooking(DEMO_PROPERTY_ID, DEMO_ROOM_ID, stayDate),
+    mutationFn: async (stayDate: string) => {
+      if (demoMode) {
+        setDemo((prev) => ({
+          ...prev,
+          summary: { ...prev.summary, confirmedReservations: prev.summary.confirmedReservations + 1 },
+          inventory: prev.inventory.map((r) =>
+            r.roomTypeId === DEMO_ROOM_ID && r.stayDate === stayDate && r.availableQty > 0
+              ? { ...r, confirmedDirect: r.confirmedDirect + 1, availableQty: r.availableQty - 1, version: r.version + 1 }
+              : r,
+          ),
+          reservations: [
+            {
+              id: `demo-res-${Date.now()}`,
+              confirmationCode: `NX-${Math.random().toString(36).slice(2, 10).toUpperCase()}`,
+              source: "DIRECT",
+              guestRef: "DEMO-CONSOLE-GUEST",
+              status: "CONFIRMED",
+              version: 1,
+              totalMinor: 850000,
+              currency: "INR",
+              createdAt: new Date().toISOString(),
+            },
+            ...prev.reservations,
+          ],
+        }));
+        return { confirmationCode: "DEMO-BOOKED" };
+      }
+      return nexusApi.createQuickBooking(DEMO_PROPERTY_ID, DEMO_ROOM_ID, stayDate);
+    },
     onSuccess: (res) => {
       notify(`Confirmed direct booking ${res.confirmationCode}`);
-      qc.invalidateQueries({ queryKey: ["availability"] });
-      qc.invalidateQueries({ queryKey: ["reservations"] });
-      qc.invalidateQueries({ queryKey: ["summary"] });
+      if (!demoMode) {
+        qc.invalidateQueries({ queryKey: ["availability"] });
+        qc.invalidateQueries({ queryKey: ["reservations"] });
+        qc.invalidateQueries({ queryKey: ["summary"] });
+      }
     },
     onError: (e: Error) => notify(`Booking rejected: ${e.message}`),
   });
 
   const cancelRes = useMutation({
-    mutationFn: (id: string) => nexusApi.cancelReservation(id),
+    mutationFn: async (id: string) => {
+      if (demoMode) {
+        setDemo((prev) => ({
+          ...prev,
+          reservations: prev.reservations.map((r) => (r.id === id ? { ...r, status: "CANCELLED" } : r)),
+        }));
+        return { confirmationCode: id };
+      }
+      return nexusApi.cancelReservation(id);
+    },
     onSuccess: (res) => {
       notify(`Cancelled ${res.confirmationCode}`);
-      qc.invalidateQueries();
+      if (!demoMode) qc.invalidateQueries();
     },
   });
 
   const resolveInc = useMutation({
-    mutationFn: (id: string) => nexusApi.resolveIncident(id, "ROOM_UPGRADED", "Resolved via Ops Console"),
+    mutationFn: async (id: string) => {
+      if (demoMode) {
+        setDemo((prev) => ({
+          ...prev,
+          summary: { ...prev.summary, openIncidents: Math.max(0, prev.summary.openIncidents - 1) },
+          incidents: prev.incidents.map((i) => (i.id === id ? { ...i, status: "RESOLVED" } : i)),
+        }));
+        return;
+      }
+      return nexusApi.resolveIncident(id, "ROOM_UPGRADED", "Resolved via Ops Console");
+    },
     onSuccess: () => {
       notify("Incident marked RESOLVED");
-      qc.invalidateQueries({ queryKey: ["incidents"] });
-      qc.invalidateQueries({ queryKey: ["summary"] });
+      if (!demoMode) {
+        qc.invalidateQueries({ queryKey: ["incidents"] });
+        qc.invalidateQueries({ queryKey: ["summary"] });
+      }
     },
   });
 
   const replayDlq = useMutation({
-    mutationFn: (id: string) => nexusApi.replayDeadLetter(id),
+    mutationFn: async (id: string) => {
+      if (demoMode) {
+        setDemo((prev) => ({
+          ...prev,
+          dlq: prev.dlq.map((d) => (d.id === id ? { ...d, status: "REPLAYED" } : d)),
+        }));
+        return;
+      }
+      return nexusApi.replayDeadLetter(id);
+    },
     onSuccess: () => {
       notify("Dead-letter item re-queued for dispatch");
-      qc.invalidateQueries({ queryKey: ["dlq"] });
-      qc.invalidateQueries({ queryKey: ["health"] });
+      if (!demoMode) {
+        qc.invalidateQueries({ queryKey: ["dlq"] });
+        qc.invalidateQueries({ queryKey: ["health"] });
+      }
     },
   });
 
   const toggleFault = useMutation({
-    mutationFn: ({ ch, patch }: { ch: string; patch: { offline?: boolean; latencyMs?: number; errorRate?: number } }) =>
-      nexusApi.updateFaults(ch, patch),
+    mutationFn: async ({ ch, patch }: { ch: string; patch: { offline?: boolean; latencyMs?: number; errorRate?: number } }) => {
+      if (demoMode) {
+        setDemo((prev) => ({
+          ...prev,
+          faults: { ...prev.faults, [ch]: { ...prev.faults[ch], ...patch } },
+          health: prev.health.map((h) =>
+            h.channelCode === ch && patch.offline !== undefined
+              ? { ...h, circuitState: patch.offline ? "OPEN" : "CLOSED" }
+              : h,
+          ),
+        }));
+        return;
+      }
+      return nexusApi.updateFaults(ch, patch);
+    },
     onSuccess: (_, vars) => {
       notify(`Updated fault profile for ${vars.ch}`);
-      qc.invalidateQueries({ queryKey: ["faults"] });
+      if (!demoMode) qc.invalidateQueries({ queryKey: ["faults"] });
     },
   });
 
   const reconcile = useMutation({
-    mutationFn: (ch: string) => nexusApi.triggerReconciliation(ch),
+    mutationFn: async (ch: string) => {
+      if (demoMode) {
+        setDemo((prev) => ({
+          ...prev,
+          reconciliations: [
+            {
+              id: `demo-rec-${Date.now()}`,
+              channelCode: ch,
+              status: "COMPLETED",
+              checkedCount: 45,
+              driftCount: 3,
+              repairedCount: 3,
+              errorMessage: null,
+              startedAt: new Date().toISOString(),
+              finishedAt: new Date().toISOString(),
+            },
+            ...prev.reconciliations,
+          ],
+        }));
+        return;
+      }
+      return nexusApi.triggerReconciliation(ch);
+    },
     onSuccess: (_, ch) => {
       notify(`Reconciliation completed for ${ch}`);
-      qc.invalidateQueries({ queryKey: ["health"] });
+      if (!demoMode) qc.invalidateQueries({ queryKey: ["health"] });
     },
     onError: (e: Error) => notify(`Reconciliation error: ${e.message}`),
   });
 
-  const healthRows: ChannelHealthView[] = health.data ?? [];
+  const healthRows = viewHealth;
 
   return (
     <div className="min-h-screen flex flex-col">
@@ -195,14 +331,39 @@ export default function App() {
           </div>
         )}
 
-        {(summary.isError || health.isError) && (
+        {demoMode && (
+          <div
+            role="status"
+            className="rounded-lg border border-cyan-500/30 bg-cyan-950/40 px-4 py-2.5 text-xs text-cyan-200 flex flex-wrap items-center justify-between gap-2"
+          >
+            <span>
+              <strong>DEMO PREVIEW MODE</strong> — Displaying interactive simulated ARI state because local Docker backend is offline.
+            </span>
+            <button
+              onClick={() => setDemoMode(false)}
+              className="px-2.5 py-1 rounded border border-cyan-500/40 hover:bg-cyan-900/50 font-medium"
+            >
+              Switch to Live Backend
+            </button>
+          </div>
+        )}
+
+        {!demoMode && (summary.isError || health.isError) && (
           <div
             role="alert"
-            className="rounded-lg border border-amber-500/40 bg-amber-950/40 px-4 py-3 text-sm text-amber-200 flex items-center gap-2"
+            className="rounded-lg border border-amber-500/40 bg-amber-950/40 px-4 py-3 text-sm text-amber-200 flex flex-wrap items-center justify-between gap-3"
           >
-            <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
-            Backend services are unreachable on localhost (ports 8080/8081/8082). Start with{" "}
-            <code className="px-1.5 py-0.5 bg-slate-900 rounded">docker compose up --build</code> to stream live data.
+            <span className="flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 shrink-0" aria-hidden="true" />
+              Backend services unreachable on localhost (8080/8081/8082). Start with{" "}
+              <code className="px-1.5 py-0.5 bg-slate-900 rounded">docker compose up --build</code>.
+            </span>
+            <button
+              onClick={() => setDemoMode(true)}
+              className="px-3 py-1 rounded-lg bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white"
+            >
+              Launch Interactive Demo Preview
+            </button>
           </div>
         )}
 
@@ -210,10 +371,10 @@ export default function App() {
           <section aria-labelledby="overview-heading" className="space-y-6">
             <h2 id="overview-heading" className="sr-only">System Overview</h2>
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              <KpiCard label="Confirmed Bookings" value={summary.data?.confirmedReservations ?? "—"} accent="text-emerald-400" />
-              <KpiCard label="Open Incidents" value={summary.data?.openIncidents ?? "—"} accent="text-rose-400" />
-              <KpiCard label="Pending Outbox" value={summary.data?.pendingOutboxEvents ?? "—"} accent="text-amber-400" />
-              <KpiCard label="Active Holds" value={summary.data?.activeHolds ?? "—"} accent="text-cyan-400" />
+              <KpiCard label="Confirmed Bookings" value={viewSummary?.confirmedReservations ?? "—"} accent="text-emerald-400" />
+              <KpiCard label="Open Incidents" value={viewSummary?.openIncidents ?? "—"} accent="text-rose-400" />
+              <KpiCard label="Pending Outbox" value={viewSummary?.pendingOutboxEvents ?? "—"} accent="text-amber-400" />
+              <KpiCard label="Active Holds" value={viewSummary?.activeHolds ?? "—"} accent="text-cyan-400" />
             </div>
 
             <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
@@ -283,7 +444,7 @@ export default function App() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
-                  {(availability.data ?? []).map((r) => (
+                  {viewInventory.map((r) => (
                     <tr key={r.id} className="hover:bg-slate-900/50">
                       <td className="px-4 py-2.5 font-mono text-xs">{r.roomTypeCode}</td>
                       <td className="px-4 py-2.5">{r.stayDate}</td>
@@ -338,7 +499,7 @@ export default function App() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800">
-                  {(reservations.data ?? []).map((res) => (
+                  {viewReservations.map((res) => (
                     <tr key={res.id}>
                       <td className="px-4 py-2.5 font-mono text-xs">{res.confirmationCode}</td>
                       <td className="px-4 py-2.5">{res.source}</td>
@@ -397,7 +558,7 @@ export default function App() {
             ))}
             <div className="md:col-span-3 rounded-xl border border-slate-800 bg-slate-900/60 p-5">
               <h3 className="font-semibold text-white mb-3">Recent Reconciliation Runs</h3>
-              {(reconciliations.data ?? []).length === 0 ? (
+              {viewReconciliations.length === 0 ? (
                 <p className="text-sm text-slate-400">No reconciliation runs recorded yet.</p>
               ) : (
                 <div className="overflow-x-auto">
@@ -412,7 +573,7 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800">
-                      {(reconciliations.data ?? []).slice(0, 10).map((run) => (
+                      {viewReconciliations.slice(0, 10).map((run) => (
                         <tr key={run.id}>
                           <td className="py-2 pr-4 font-mono text-xs">{run.channelCode}</td>
                           <td className="py-2 pr-4">{run.status}</td>
@@ -434,14 +595,14 @@ export default function App() {
             <h2 id="inc-heading" className="sr-only">Oversell Incidents and Dead Letter Queue</h2>
             <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
               <h3 className="font-semibold text-white">Oversell & Conflict Incidents</h3>
-              {(incidents.data ?? []).length === 0 ? (
+              {viewIncidents.length === 0 ? (
                 <p className="text-sm text-slate-400 flex items-center gap-2">
                   <CheckCircle2 className="w-4 h-4 text-emerald-400" aria-hidden="true" />
                   No incidents recorded.
                 </p>
               ) : (
                 <ul className="space-y-2">
-                  {(incidents.data ?? []).map((inc) => (
+                  {viewIncidents.map((inc) => (
                     <li key={inc.id} className="rounded-lg border border-slate-800 p-3 flex items-center justify-between gap-2 text-sm">
                       <div>
                         <p className="font-medium text-rose-300">{inc.incidentType} · Deficit {inc.deficitQty}</p>
@@ -463,11 +624,11 @@ export default function App() {
 
             <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
               <h3 className="font-semibold text-white">Dead-Letter Queue (DLQ)</h3>
-              {(dlq.data ?? []).length === 0 ? (
+              {viewDlq.length === 0 ? (
                 <p className="text-sm text-slate-400">Queue empty.</p>
               ) : (
                 <ul className="space-y-2">
-                  {(dlq.data ?? []).map((item) => (
+                  {viewDlq.map((item) => (
                     <li key={item.id} className="rounded-lg border border-slate-800 p-3 flex items-center justify-between gap-2 text-sm">
                       <div>
                         <p className="font-medium">{item.channelCode} · {item.reasonCode}</p>
@@ -488,7 +649,7 @@ export default function App() {
             </div>
             <div className="lg:col-span-2 rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
               <h3 className="font-semibold text-white">Inbound Webhook Inbox (Dedupe &amp; Tombstone Audit)</h3>
-              {(inbound.data ?? []).length === 0 ? (
+              {viewInbound.length === 0 ? (
                 <p className="text-sm text-slate-400">No inbound webhooks received yet.</p>
               ) : (
                 <div className="overflow-x-auto">
@@ -504,7 +665,7 @@ export default function App() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-800">
-                      {(inbound.data ?? []).slice(0, 15).map((m) => (
+                      {viewInbound.slice(0, 15).map((m) => (
                         <tr key={m.id}>
                           <td className="py-2 pr-4 font-mono text-xs">{m.channelCode}</td>
                           <td className="py-2 pr-4 font-mono text-xs">{m.externalReservationId}</td>
@@ -536,7 +697,7 @@ export default function App() {
           <section aria-labelledby="chaos-heading" className="space-y-6">
             <h2 id="chaos-heading" className="text-lg font-semibold">Failure Injection & Webhook Scenarios</h2>
             <div className="grid md:grid-cols-3 gap-4">
-              {Object.entries(faults.data ?? {}).map(([ch, fp]) => (
+              {Object.entries(viewFaults).map(([ch, fp]) => (
                 <div key={ch} className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-4">
                   <div className="flex items-center justify-between">
                     <h3 className="font-semibold">{ch}</h3>
@@ -584,10 +745,20 @@ export default function App() {
                     </label>
                   </div>
                   <button
-                    onClick={() =>
+                    onClick={() => {
+                      if (demoMode) {
+                        setDemo((prev) => ({
+                          ...prev,
+                          health: prev.health.map((h) =>
+                            h.channelCode === ch ? { ...h, pending: h.pending + 1, maxVersionLag: h.maxVersionLag + 1 } : h,
+                          ),
+                        }));
+                        notify(`Injected drift (avail=99) into ${ch} (Demo Preview)`);
+                        return;
+                      }
                       nexusApi.injectDrift(ch, DEMO_ROOM_ID, isoPlusDays(1), 99)
-                        .then(() => notify(`Injected drift (avail=99) into ${ch}`))
-                    }
+                        .then(() => notify(`Injected drift (avail=99) into ${ch}`));
+                    }}
                     className="w-full py-1.5 rounded bg-amber-600/80 hover:bg-amber-500 text-xs font-medium text-white"
                   >
                     Corrupt Channel Inventory (Drift)
@@ -598,28 +769,98 @@ export default function App() {
 
             <div className="rounded-xl border border-slate-800 bg-slate-900/60 p-5 flex flex-wrap gap-3">
               <button
-                onClick={() =>
+                onClick={() => {
+                  if (demoMode) {
+                    setDemo((prev) => ({
+                      ...prev,
+                      inbound: [
+                        {
+                          id: `demo-dup-${Date.now()}`,
+                          channelCode: "CHANNEL_A",
+                          externalEventId: `EVT-DUP-${Math.floor(Math.random() * 9000)}`,
+                          externalReservationId: "OTA-DUP-DEMO",
+                          externalRevision: 1,
+                          eventType: "CREATE",
+                          status: "STALE_IGNORED",
+                          errorReason: "Duplicate externalEventId ignored",
+                          receivedAt: new Date().toISOString(),
+                        },
+                        ...prev.inbound,
+                      ],
+                    }));
+                    notify("Emitted duplicate CREATE webhook (Demo Preview — 1 logical booking)");
+                    return;
+                  }
                   nexusApi.emitScenario("CHANNEL_A", "DUPLICATE")
-                    .then(() => notify("Emitted duplicate CREATE webhook to CHANNEL_A"))
-                }
+                    .then(() => notify("Emitted duplicate CREATE webhook to CHANNEL_A"));
+                }}
                 className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm"
               >
                 Scenario B: Duplicate Webhook
               </button>
               <button
-                onClick={() =>
+                onClick={() => {
+                  if (demoMode) {
+                    setDemo((prev) => ({
+                      ...prev,
+                      inbound: [
+                        {
+                          id: `demo-ooo-${Date.now()}`,
+                          channelCode: "CHANNEL_A",
+                          externalEventId: `EVT-LATE-${Math.floor(Math.random() * 9000)}`,
+                          externalReservationId: "OTA-TOMB-DEMO",
+                          externalRevision: 1,
+                          eventType: "CREATE",
+                          status: "STALE_IGNORED",
+                          errorReason: "Blocked by CANCEL(rev=3) tombstone",
+                          receivedAt: new Date().toISOString(),
+                        },
+                        ...prev.inbound,
+                      ],
+                    }));
+                    notify("Emitted CANCEL(rev=3) before CREATE(rev=1) (Demo Preview — zombie prevented)");
+                    return;
+                  }
                   nexusApi.emitScenario("CHANNEL_A", "OUT_OF_ORDER_CANCEL_FIRST")
-                    .then(() => notify("Emitted CANCEL(rev=3) before CREATE(rev=1)"))
-                }
+                    .then(() => notify("Emitted CANCEL(rev=3) before CREATE(rev=1)"));
+                }}
                 className="px-4 py-2 rounded-lg bg-slate-800 hover:bg-slate-700 text-sm"
               >
                 Scenario C: Cancel Before Create
               </button>
               <button
-                onClick={() =>
+                onClick={() => {
+                  if (demoMode) {
+                    setDemo((prev) => ({
+                      ...prev,
+                      summary: { ...prev.summary, openIncidents: prev.summary.openIncidents + 1 },
+                      inventory: prev.inventory.map((r) =>
+                        r.roomTypeId === DEMO_ROOM_ID && r.stayDate === isoPlusDays(1)
+                          ? { ...r, confirmedChannel: r.confirmedChannel + 15, availableQty: r.availableQty - 15, stopSell: true, version: r.version + 1 }
+                          : r,
+                      ),
+                      incidents: [
+                        {
+                          id: `demo-inc-${Date.now()}`,
+                          reservationId: null,
+                          roomTypeId: DEMO_ROOM_ID,
+                          stayDate: isoPlusDays(1),
+                          incidentType: "OVERSELL",
+                          deficitQty: 14,
+                          status: "OPEN",
+                          resolutionType: null,
+                          resolutionNote: null,
+                          createdAt: new Date().toISOString(),
+                        },
+                        ...prev.incidents,
+                      ],
+                    }));
+                    notify("Force-accepted OTA booking qty=15 — OPEN OVERSELL incident + STOP_SELL enabled!");
+                    return;
+                  }
                   nexusApi.emitScenario("CHANNEL_B", "CREATE", 15)
-                    .then(() => notify("Emitted force-accepted OTA booking qty=15 (triggers OVERSELL + STOP_SELL)"))
-                }
+                    .then(() => notify("Emitted force-accepted OTA booking qty=15 (triggers OVERSELL + STOP_SELL)"));
+                }}
                 className="px-4 py-2 rounded-lg bg-rose-700 hover:bg-rose-600 text-sm font-medium text-white"
               >
                 Force Oversell (qty=15)

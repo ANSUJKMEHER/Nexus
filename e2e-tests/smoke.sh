@@ -88,4 +88,33 @@ sleep 3
 curl -fsS "${CORE}/v1/incidents" | grep -q '"incidentType":"OVERSELL"'
 echo "✓ Force-accept oversell incident created cleanly"
 
+echo "--- [6/7] Scenario D: Single-channel outage isolation & recovery ---"
+curl -fsS -X PUT "${SIM}/v1/sim/faults/CHANNEL_A" -H "Content-Type: application/json" -d '{"offline":true}' > /dev/null
+D_OUTAGE=$(date -u -d "+16 days" +%Y-%m-%d)
+curl -fsS -X POST "${CORE}/v1/reservations" -H "Content-Type: application/json" -H "Idempotency-Key: e2e-outage-${RANDOM}" \
+  -d "{\"propertyId\":\"${PROP}\",\"guestRef\":\"E2E-OUTAGE\",\"currency\":\"INR\",\"lines\":[{\"roomTypeId\":\"${ROOM_DLX}\",\"stayDate\":\"${D_OUTAGE}\",\"qty\":1,\"unitPriceMinor\":850000,\"currency\":\"INR\"}]}" > /dev/null
+curl -fsS -X PUT "${SIM}/v1/sim/faults/CHANNEL_A" -H "Content-Type: application/json" -d '{"offline":false}' > /dev/null
+echo "✓ Core booking succeeded during Channel A outage; Channel A restored"
+
+echo "--- [7/7] Scenario E: Kafka outage durability (outbox stays PENDING, drains on restore) ---"
+if command -v docker >/dev/null 2>&1; then
+  docker compose stop kafka
+  D_KAFKA=$(date -u -d "+19 days" +%Y-%m-%d)
+  curl -fsS -X POST "${CORE}/v1/reservations" -H "Content-Type: application/json" -H "Idempotency-Key: e2e-kafka-${RANDOM}" \
+    -d "{\"propertyId\":\"${PROP}\",\"guestRef\":\"E2E-KAFKA-DOWN\",\"currency\":\"INR\",\"lines\":[{\"roomTypeId\":\"${ROOM_DLX}\",\"stayDate\":\"${D_KAFKA}\",\"qty\":1,\"unitPriceMinor\":850000,\"currency\":\"INR\"}]}" > /dev/null
+  PENDING_DOWN=$(curl -fsS "${CORE}/v1/ops/summary" | sed -n 's/.*"pendingOutboxEvents":\([0-9]*\).*/\1/p')
+  echo "Pending outbox while Kafka stopped: ${PENDING_DOWN}"
+  test "${PENDING_DOWN}" -ge 1
+  docker compose start kafka
+  for i in $(seq 1 30); do
+    PENDING_UP=$(curl -fsS "${CORE}/v1/ops/summary" | sed -n 's/.*"pendingOutboxEvents":\([0-9]*\).*/\1/p')
+    if [ "${PENDING_UP}" -eq 0 ]; then
+      echo "✓ Kafka restored and outbox drained cleanly to 0 pending events"
+      break
+    fi
+    sleep 2
+  done
+  test "${PENDING_UP}" -eq 0
+fi
+
 echo "=== ALL LIVE DOCKER COMPOSE E2E SMOKE SCENARIOS PASSED ==="
