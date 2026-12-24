@@ -888,7 +888,7 @@ export default function App() {
         {tab === "incidents" && (
           <section aria-labelledby="inc-heading" className="grid lg:grid-cols-2 gap-5">
             <h2 id="inc-heading" className="sr-only">Oversell Incidents and Dead Letter Queue</h2>
-            <div className="rounded-2xl border border-slate-800/80 bg-slate-900/70 p-5 space-y-3">
+            <div className="rounded-2xl border border-slate-800/80 bg-slate-900/70 p-5 space-y-3 min-w-0">
               <h3 className="font-semibold text-white text-sm">Oversell &amp; Conflict Incidents</h3>
               {viewIncidents.length === 0 ? (
                 <p className="text-sm text-slate-400 flex items-center gap-2">
@@ -921,7 +921,7 @@ export default function App() {
               )}
             </div>
 
-            <div className="rounded-2xl border border-slate-800/80 bg-slate-900/70 p-5 space-y-3">
+            <div className="rounded-2xl border border-slate-800/80 bg-slate-900/70 p-5 space-y-3 min-w-0">
               <h3 className="font-semibold text-white text-sm">Dead-Letter Queue (DLQ)</h3>
               {viewDlq.length === 0 ? (
                 <p className="text-sm text-slate-400">Queue empty.</p>
@@ -951,7 +951,7 @@ export default function App() {
               )}
             </div>
 
-            <div className="lg:col-span-2 rounded-2xl border border-slate-800/80 bg-slate-900/70 p-5 space-y-4">
+            <div className="lg:col-span-2 rounded-2xl border border-slate-800/80 bg-slate-900/70 p-5 space-y-4 min-w-0">
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <h3 className="font-semibold text-white text-sm">Inbound Webhook Inbox (Dedupe &amp; Tombstone Audit)</h3>
