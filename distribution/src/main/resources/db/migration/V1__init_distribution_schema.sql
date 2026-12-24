@@ -1,5 +1,3 @@
-CREATE SCHEMA IF NOT EXISTS distribution;
-
 -- Isolated schema owned solely by nexus-distribution (no cross-writes with core.*)
 CREATE TABLE distribution.processed_event (
     consumer_name VARCHAR(64) NOT NULL,

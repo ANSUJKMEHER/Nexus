@@ -1,5 +1,3 @@
-CREATE SCHEMA IF NOT EXISTS core;
-
 CREATE TABLE core.property (
     id          UUID PRIMARY KEY,
     code        VARCHAR(32) NOT NULL UNIQUE,

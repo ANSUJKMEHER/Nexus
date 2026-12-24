@@ -31,3 +31,7 @@ This document tracks key architectural catches, trade-off refinements, and valid
    - *Bug in v0.1:* `IdempotencyService.claimOrReplay` caught Spring's `DuplicateKeyException` after an `INSERT` and immediately issued a `SELECT` inside the same PostgreSQL transaction.
    - *Why it failed:* Unlike MySQL/Oracle, PostgreSQL transitions the entire transaction block into `aborted` (`SQLSTATE 25P02`) upon any constraint error — causing the follow-up `SELECT` to fail until rollback.
    - *Fix applied:* Replaced `try/catch` with `INSERT ... ON CONFLICT (scope, idem_key) DO NOTHING` and checked row count `== 1`, verified green by `BookingConcurrencyIT` on PostgreSQL 17 Testcontainers in GitHub Actions CI.
+
+7. **Least-Privilege `42501` Catch in Live Docker Compose E2E CI**
+   - *Bug:* `V1__init_core_schema.sql` and `V1__init_distribution_schema.sql` began with `CREATE SCHEMA IF NOT EXISTS ...`. Even though `deploy/postgres/init-roles.sql` had already created both schemas, PostgreSQL checks `CREATE` privilege on the **database** before checking existence — failing startup for least-privilege users `core_user` and `dist_user`.
+   - *Fix applied:* Removed `CREATE SCHEMA IF NOT EXISTS` from both Flyway `V1` scripts so least-privilege roles only need `USAGE, CREATE` on their own schema (`init-roles.sql`).
