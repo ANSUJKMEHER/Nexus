@@ -1,0 +1,75 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nexus-distribution
+  namespace: nexus
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: nexus-distribution
+  template:
+    metadata:
+      labels:
+        app: nexus-distribution
+    spec:
+      containers:
+        - name: distribution
+          image: ghcr.io/ansujkmeher/nexus-distribution:latest
+          ports:
+            - containerPort: 8081
+          envFrom:
+            - configMapRef:
+                name: nexus-config
+          env:
+            - name: DB_URL
+              valueFrom:
+                secretKeyRef:
+                  name: nexus-secrets
+                  key: DIST_DB_URL
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef:
+                  name: nexus-secrets
+                  key: DIST_DB_USER
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: nexus-secrets
+                  key: DIST_DB_PASSWORD
+            - name: NEXUS_INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: nexus-secrets
+                  key: INTERNAL_TOKEN
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8081
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8081
+            initialDelaySeconds: 30
+            periodSeconds: 15
+          resources:
+            requests:
+              cpu: 200m
+              memory: 384Mi
+            limits:
+              cpu: 800m
+              memory: 768Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nexus-distribution
+  namespace: nexus
+spec:
+  selector:
+    app: nexus-distribution
+  ports:
+    - port: 8081
+      targetPort: 8081
