@@ -2,7 +2,6 @@ package com.nexus.core.common;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
 
@@ -43,43 +42,45 @@ public class IdempotencyService {
         }
         Instant now = clock.instant();
         Instant expiresAt = now.plus(Duration.ofHours(24));
-        try {
-            jdbc.sql("""
-                    INSERT INTO core.idempotency_key (scope, idem_key, request_hash, status, created_at, expires_at)
-                    VALUES (:scope, :key, :hash, 'IN_PROGRESS', :now, :exp)
-                    """)
-                    .param("scope", scope)
-                    .param("key", key)
-                    .param("hash", requestHash)
-                    .param("now", Timestamp.from(now))
-                    .param("exp", Timestamp.from(expiresAt))
-                    .update();
+        // Use ON CONFLICT DO NOTHING — catching DuplicateKeyException aborts PostgreSQL tx blocks (SQLSTATE 25P02)!
+        int inserted = jdbc.sql("""
+                INSERT INTO core.idempotency_key (scope, idem_key, request_hash, status, created_at, expires_at)
+                VALUES (:scope, :key, :hash, 'IN_PROGRESS', :now, :exp)
+                ON CONFLICT (scope, idem_key) DO NOTHING
+                """)
+                .param("scope", scope)
+                .param("key", key)
+                .param("hash", requestHash)
+                .param("now", Timestamp.from(now))
+                .param("exp", Timestamp.from(expiresAt))
+                .update();
+        if (inserted == 1) {
             return Optional.empty();
-        } catch (DuplicateKeyException dup) {
-            var existing = jdbc.sql("""
-                    SELECT request_hash, status, response_status, response_body::text AS body_text
-                    FROM core.idempotency_key
-                    WHERE scope = :scope AND idem_key = :key
-                    """)
-                    .param("scope", scope)
-                    .param("key", key)
-                    .query((rs, rowNum) -> new ExistingKey(
-                            rs.getString("request_hash"),
-                            rs.getString("status"),
-                            (Integer) rs.getObject("response_status"),
-                            rs.getString("body_text")))
-                    .single();
-
-            if (!existing.requestHash().equals(requestHash)) {
-                throw NexusException.unprocessable("IDEMPOTENCY_HASH_MISMATCH",
-                        "Idempotency-Key was already used with a different request payload.");
-            }
-            if ("IN_PROGRESS".equals(existing.status())) {
-                throw NexusException.conflict("IDEMPOTENCY_IN_PROGRESS",
-                        "A request with this Idempotency-Key is currently executing.");
-            }
-            return Optional.of(new CachedResponse(existing.responseStatus(), existing.bodyText()));
         }
+
+        var existing = jdbc.sql("""
+                SELECT request_hash, status, response_status, response_body::text AS body_text
+                FROM core.idempotency_key
+                WHERE scope = :scope AND idem_key = :key
+                """)
+                .param("scope", scope)
+                .param("key", key)
+                .query((rs, rowNum) -> new ExistingKey(
+                        rs.getString("request_hash"),
+                        rs.getString("status"),
+                        (Integer) rs.getObject("response_status"),
+                        rs.getString("body_text")))
+                .single();
+
+        if (!existing.requestHash().equals(requestHash)) {
+            throw NexusException.unprocessable("IDEMPOTENCY_HASH_MISMATCH",
+                    "Idempotency-Key was already used with a different request payload.");
+        }
+        if ("IN_PROGRESS".equals(existing.status())) {
+            throw NexusException.conflict("IDEMPOTENCY_IN_PROGRESS",
+                    "A request with this Idempotency-Key is currently executing.");
+        }
+        return Optional.of(new CachedResponse(existing.responseStatus(), existing.bodyText()));
     }
 
     public void complete(String scope, String key, int httpStatus, Object responseBody) {

@@ -26,3 +26,8 @@ This document tracks key architectural catches, trade-off refinements, and valid
 5. **Outbox Commit-Order Anomaly**
    - *Why it matters:* Concurrent PostgreSQL transactions can commit out of `created_at`/sequence order.
    - *Fix applied:* Every `inventory.changed.v1` event carries a strictly monotonic per-`(roomTypeId, stayDate)` `version`, making out-of-order outbox or Kafka delivery harmless.
+
+6. **PostgreSQL `25P02` Aborted-Transaction Bug Caught by Real Testcontainers CI**
+   - *Bug in v0.1:* `IdempotencyService.claimOrReplay` caught Spring's `DuplicateKeyException` after an `INSERT` and immediately issued a `SELECT` inside the same PostgreSQL transaction.
+   - *Why it failed:* Unlike MySQL/Oracle, PostgreSQL transitions the entire transaction block into `aborted` (`SQLSTATE 25P02`) upon any constraint error — causing the follow-up `SELECT` to fail until rollback.
+   - *Fix applied:* Replaced `try/catch` with `INSERT ... ON CONFLICT (scope, idem_key) DO NOTHING` and checked row count `== 1`, verified green by `BookingConcurrencyIT` on PostgreSQL 17 Testcontainers in GitHub Actions CI.
