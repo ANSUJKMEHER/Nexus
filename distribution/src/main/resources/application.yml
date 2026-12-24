@@ -1,0 +1,57 @@
+server:
+  port: ${SERVER_PORT:8081}
+  shutdown: graceful
+
+spring:
+  application:
+    name: nexus-distribution
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/nexus?currentSchema=distribution}
+    username: ${DB_USER:dist_user}
+    password: ${DB_PASSWORD:dist_dev_password}
+    hikari:
+      maximum-pool-size: 16
+      minimum-idle: 4
+      connection-timeout: 4000
+      pool-name: nexus-dist-pool
+  flyway:
+    enabled: true
+    schemas: distribution
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    consumer:
+      group-id: nexus-distribution-sync-v1
+      auto-offset-reset: earliest
+      enable-auto-commit: true
+      key-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+      value-deserializer: org.apache.kafka.common.serialization.StringDeserializer
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: nexus-distribution
+
+nexus:
+  core-base-url: ${CORE_BASE_URL:http://localhost:8080}
+  internal-token: ${NEXUS_INTERNAL_TOKEN:nexus-internal-dev-token}
+  simulator-base-url: ${SIMULATOR_BASE_URL:http://localhost:8082}
+  dispatcher:
+    poll-interval-ms: 500
+    batch-size: 20
+    lease-seconds: 30
+    max-attempts: 6
+  reconciliation:
+    enabled: true
+    interval-ms: 60000
+    horizon-days: 14
+  cors:
+    allowed-origins: ${NEXUS_CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
