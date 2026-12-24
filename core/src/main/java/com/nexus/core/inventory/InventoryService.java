@@ -109,7 +109,7 @@ public class InventoryService {
                     SET total_sellable = :sellable, overbooking_limit = :overbook, min_los = :minLos,
                         stop_sell = :stopSell, version = version + 1, updated_at = :now
                     WHERE id = :id
-                    RETURNING id, :pid::uuid AS property_id, room_type_id, :rtCode AS room_type_code, stay_date,
+                    RETURNING id, CAST(:pid AS uuid) AS property_id, room_type_id, CAST(:rtCode AS text) AS room_type_code, stay_date,
                               total_sellable, confirmed_direct, confirmed_channel, held_qty,
                               overbooking_limit, min_los, stop_sell, version
                     """)

@@ -17,8 +17,15 @@ jobs:
           distribution: temurin
           java-version: "21"
           cache: maven
-      - name: Build & run unit + Testcontainers PG integration tests
+      - name: Build, unit tests, contract tests & Testcontainers PG integration tests
         run: mvn -B verify
+      - name: Upload JaCoCo coverage reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: jacoco-reports
+          path: "*/target/site/jacoco/"
+          if-no-files-found: ignore
 
   console:
     name: React Ops Console Typecheck & Build

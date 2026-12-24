@@ -89,6 +89,30 @@ export interface FaultProfile {
   errorRate: number;
 }
 
+export interface InboundMessageView {
+  id: string;
+  channelCode: string;
+  externalEventId: string;
+  externalReservationId: string;
+  externalRevision: number;
+  eventType: string;
+  status: string;
+  errorReason: string | null;
+  receivedAt: string;
+}
+
+export interface ReconciliationRunView {
+  id: string;
+  channelCode: string;
+  status: string;
+  checkedCount: number;
+  driftCount: number;
+  repairedCount: number;
+  errorMessage: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+}
+
 const CORE = import.meta.env.VITE_CORE_API ?? "/api/core";
 const DIST = import.meta.env.VITE_DIST_API ?? "/api/dist";
 const SIM = import.meta.env.VITE_SIM_API ?? "/api/sim";
@@ -125,12 +149,19 @@ export const nexusApi = {
   cancelReservation: (id: string) =>
     jsonFetch<ReservationView>(`${CORE}/v1/reservations/${id}/cancel`, { method: "POST" }),
   getIncidents: () => jsonFetch<IncidentView[]>(`${CORE}/v1/incidents`),
+  getInboundMessages: () => jsonFetch<InboundMessageView[]>(`${CORE}/v1/ops/inbound-messages`),
+  toggleStopSell: (roomTypeId: string, stayDate: string, stopSell: boolean) =>
+    jsonFetch<InventoryView[]>(`${CORE}/v1/room-types/${roomTypeId}/inventory`, {
+      method: "PUT",
+      body: JSON.stringify({ from: stayDate, to: stayDate, stopSell }),
+    }),
   resolveIncident: (id: string, resolutionType: string, note: string) =>
     jsonFetch<IncidentView>(`${CORE}/v1/incidents/${id}/resolve`, {
       method: "POST",
       body: JSON.stringify({ resolutionType, note, resolvedBy: "ops-console" }),
     }),
   getChannelHealth: () => jsonFetch<ChannelHealthView[]>(`${DIST}/v1/channels/health`),
+  getReconciliations: () => jsonFetch<ReconciliationRunView[]>(`${DIST}/v1/reconciliations`),
   getDeadLetters: () => jsonFetch<DeadLetterView[]>(`${DIST}/v1/dead-letters`),
   replayDeadLetter: (id: string) =>
     jsonFetch(`${DIST}/v1/admin/dead-letters/${id}/replay?actor=ops-console`, { method: "POST" }),

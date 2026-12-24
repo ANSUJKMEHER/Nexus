@@ -82,8 +82,11 @@ docker compose --profile full up --build
 ### Local Testing & Benchmarks
 
 ```bash
-# Run unit tests + Testcontainers PostgreSQL concurrency test (requires Docker)
+# Run unit tests, Spring Modulith boundary check, JSON Schema contract tests
 mvn test
+
+# Run full build + Testcontainers PostgreSQL 17 integration tests (requires Docker)
+mvn verify
 
 # Flash-sale contention benchmark (100 concurrent VUs vs 10 rooms)
 k6 run benchmarks/k6/flash-sale-contention.js
@@ -111,5 +114,6 @@ k6 run benchmarks/k6/steady-state-reads.js
 - [ADR 0002: PostgreSQL Locking Over Redis Locks](docs/adr/0002-postgresql-locking-over-redis-locks.md)
 - [ADR 0003: Decoupled Coalescing Channel Dispatcher](docs/adr/0003-decoupled-coalescing-channel-dispatcher.md)
 - [ADR 0004: Force-Accept Oversell & Cancel Tombstones](docs/adr/0004-force-accept-oversell-and-tombstones.md)
+- [ADR 0005: Spring Boot 3.5 Baseline & Upgrade Path](docs/adr/0005-spring-boot-3-5-baseline-and-upgrade-path.md)
 - [Failure Modes & Recovery Playbook](docs/failure-modes.md)
 - [AI-Assisted Engineering Log](docs/ai-log.md)

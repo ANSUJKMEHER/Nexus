@@ -105,7 +105,9 @@ public class InventoryController {
             @RequestHeader(value = "X-Internal-Token", required = false) String token,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate to) {
-        if (token == null || !token.equals(internalToken)) {
+        if (token == null || !java.security.MessageDigest.isEqual(
+                token.getBytes(java.nio.charset.StandardCharsets.UTF_8),
+                internalToken.getBytes(java.nio.charset.StandardCharsets.UTF_8))) {
             throw NexusException.unauthorized("INVALID_INTERNAL_TOKEN", "Missing or invalid X-Internal-Token");
         }
         LocalDate start = from != null ? from : LocalDate.now();

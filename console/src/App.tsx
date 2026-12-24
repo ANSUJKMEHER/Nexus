@@ -53,8 +53,19 @@ export default function App() {
   });
   const reservations = useQuery({ queryKey: ["reservations"], queryFn: nexusApi.getReservations });
   const incidents = useQuery({ queryKey: ["incidents"], queryFn: nexusApi.getIncidents });
+  const inbound = useQuery({ queryKey: ["inbound"], queryFn: nexusApi.getInboundMessages });
   const dlq = useQuery({ queryKey: ["dlq"], queryFn: nexusApi.getDeadLetters });
+  const reconciliations = useQuery({ queryKey: ["reconciliations"], queryFn: nexusApi.getReconciliations });
   const faults = useQuery({ queryKey: ["faults"], queryFn: nexusApi.getFaults });
+
+  const toggleStop = useMutation({
+    mutationFn: ({ roomTypeId, stayDate, stopSell }: { roomTypeId: string; stayDate: string; stopSell: boolean }) =>
+      nexusApi.toggleStopSell(roomTypeId, stayDate, stopSell),
+    onSuccess: (_, v) => {
+      notify(`${v.stopSell ? "Enabled" : "Cleared"} STOP_SELL for ${v.stayDate}`);
+      qc.invalidateQueries({ queryKey: ["availability"] });
+    },
+  });
 
   const notify = (msg: string) => {
     setFeedback(msg);
@@ -245,11 +256,23 @@ export default function App() {
                         {r.availableQty}
                       </td>
                       <td className="px-4 py-2.5">
-                        {r.stopSell ? (
-                          <span className="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 text-xs">STOP</span>
-                        ) : (
-                          <span className="text-slate-500 text-xs">OPEN</span>
-                        )}
+                        <button
+                          onClick={() =>
+                            toggleStop.mutate({
+                              roomTypeId: r.roomTypeId,
+                              stayDate: r.stayDate,
+                              stopSell: !r.stopSell,
+                            })
+                          }
+                          aria-label={`Toggle stop sell for ${r.roomTypeCode} on ${r.stayDate}`}
+                          className={`px-2 py-0.5 rounded text-xs font-medium transition ${
+                            r.stopSell
+                              ? "bg-rose-500/20 text-rose-300 hover:bg-rose-500/30"
+                              : "bg-slate-800 text-slate-400 hover:bg-slate-700"
+                          }`}
+                        >
+                          {r.stopSell ? "STOP" : "OPEN"}
+                        </button>
                       </td>
                       <td className="px-4 py-2.5 font-mono text-xs text-slate-400">v{r.version}</td>
                     </tr>
@@ -327,6 +350,37 @@ export default function App() {
                 </button>
               </div>
             ))}
+            <div className="md:col-span-3 rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+              <h3 className="font-semibold text-white mb-3">Recent Reconciliation Runs</h3>
+              {(reconciliations.data ?? []).length === 0 ? (
+                <p className="text-sm text-slate-400">No reconciliation runs recorded yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="text-slate-400 border-b border-slate-800">
+                      <tr>
+                        <th className="py-2 pr-4">Channel</th>
+                        <th className="py-2 pr-4">Status</th>
+                        <th className="py-2 pr-4">Checked</th>
+                        <th className="py-2 pr-4">Drift</th>
+                        <th className="py-2 pr-4">Repaired</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800">
+                      {(reconciliations.data ?? []).slice(0, 10).map((run) => (
+                        <tr key={run.id}>
+                          <td className="py-2 pr-4 font-mono text-xs">{run.channelCode}</td>
+                          <td className="py-2 pr-4">{run.status}</td>
+                          <td className="py-2 pr-4">{run.checkedCount}</td>
+                          <td className="py-2 pr-4 text-amber-300">{run.driftCount}</td>
+                          <td className="py-2 pr-4 text-emerald-400">{run.repairedCount}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </div>
           </section>
         )}
 
@@ -385,6 +439,49 @@ export default function App() {
                     </li>
                   ))}
                 </ul>
+              )}
+            </div>
+            <div className="lg:col-span-2 rounded-xl border border-slate-800 bg-slate-900/60 p-5 space-y-3">
+              <h3 className="font-semibold text-white">Inbound Webhook Inbox (Dedupe &amp; Tombstone Audit)</h3>
+              {(inbound.data ?? []).length === 0 ? (
+                <p className="text-sm text-slate-400">No inbound webhooks received yet.</p>
+              ) : (
+                <div className="overflow-x-auto">
+                  <table className="w-full text-sm text-left">
+                    <thead className="text-slate-400 border-b border-slate-800">
+                      <tr>
+                        <th className="py-2 pr-4">Channel</th>
+                        <th className="py-2 pr-4">Ext Reservation</th>
+                        <th className="py-2 pr-4">Rev</th>
+                        <th className="py-2 pr-4">Type</th>
+                        <th className="py-2 pr-4">Status</th>
+                        <th className="py-2 pr-4">Note</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800">
+                      {(inbound.data ?? []).slice(0, 15).map((m) => (
+                        <tr key={m.id}>
+                          <td className="py-2 pr-4 font-mono text-xs">{m.channelCode}</td>
+                          <td className="py-2 pr-4 font-mono text-xs">{m.externalReservationId}</td>
+                          <td className="py-2 pr-4 font-mono text-xs">r{m.externalRevision}</td>
+                          <td className="py-2 pr-4">{m.eventType}</td>
+                          <td className="py-2 pr-4">
+                            <span className={`px-2 py-0.5 rounded text-xs ${
+                              m.status === "PROCESSED"
+                                ? "bg-emerald-500/20 text-emerald-300"
+                                : m.status === "STALE_IGNORED"
+                                ? "bg-amber-500/20 text-amber-300"
+                                : "bg-rose-500/20 text-rose-300"
+                            }`}>
+                              {m.status}
+                            </span>
+                          </td>
+                          <td className="py-2 pr-4 text-xs text-slate-400">{m.errorReason ?? "—"}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
               )}
             </div>
           </section>
