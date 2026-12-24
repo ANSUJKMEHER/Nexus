@@ -33,6 +33,7 @@ const TABS: { id: TabId; label: string; icon: typeof Activity }[] = [
 
 const DEMO_PROPERTY_ID = "11111111-1111-1111-1111-111111111111";
 const DEMO_ROOM_ID = "aaaaaaaa-0000-0000-0000-000000000001";
+const DEMO_RATE_PLAN_ID = "bbbbbbbb-0000-0000-0000-000000000001";
 
 function isoPlusDays(days: number): string {
   const d = new Date();
@@ -43,6 +44,7 @@ function isoPlusDays(days: number): string {
 export default function App() {
   const [tab, setTab] = useState<TabId>("overview");
   const [feedback, setFeedback] = useState<string | null>(null);
+  const [rateInput, setRateInput] = useState<string>("9500");
   const qc = useQueryClient();
 
   const summary = useQuery({ queryKey: ["summary"], queryFn: nexusApi.getCoreSummary });
@@ -64,6 +66,16 @@ export default function App() {
   const dlq = useQuery({ queryKey: ["dlq"], queryFn: nexusApi.getDeadLetters });
   const reconciliations = useQuery({ queryKey: ["reconciliations"], queryFn: nexusApi.getReconciliations });
   const faults = useQuery({ queryKey: ["faults"], queryFn: nexusApi.getFaults });
+
+  const updateBarRate = useMutation({
+    mutationFn: (majorPrice: number) =>
+      nexusApi.updateRates(DEMO_ROOM_ID, DEMO_RATE_PLAN_ID, isoPlusDays(0), isoPlusDays(6), Math.round(majorPrice * 100), "INR"),
+    onSuccess: () => {
+      notify("Updated 7-day BAR rate and emitted rate.changed.v1 outbox events");
+      qc.invalidateQueries({ queryKey: ["rates"] });
+    },
+    onError: (e: Error) => notify(`Rate update failed: ${e.message}`),
+  });
 
   const toggleStop = useMutation({
     mutationFn: ({ roomTypeId, stayDate, stopSell }: { roomTypeId: string; stayDate: string; stopSell: boolean }) =>
@@ -226,14 +238,33 @@ export default function App() {
 
         {tab === "inventory" && (
           <section aria-labelledby="ari-heading" className="space-y-6">
-            <div className="flex items-center justify-between">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 id="ari-heading" className="text-lg font-semibold">ARI Nightly Ledger (BLR-GRAND)</h2>
-              <button
-                onClick={() => quickBook.mutate(isoPlusDays(1))}
-                className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-sm font-medium text-white"
-              >
-                + Direct Book Tomorrow
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <label className="inline-flex items-center gap-1.5 text-xs text-slate-400">
+                  BAR (INR):
+                  <input
+                    type="number"
+                    min={0}
+                    value={rateInput}
+                    aria-label="Bulk BAR rate in INR"
+                    onChange={(e) => setRateInput(e.target.value)}
+                    className="w-24 rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-sm text-white"
+                  />
+                </label>
+                <button
+                  onClick={() => updateBarRate.mutate(Number(rateInput) || 0)}
+                  className="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-sm font-medium text-slate-100"
+                >
+                  Apply 7d Rate
+                </button>
+                <button
+                  onClick={() => quickBook.mutate(isoPlusDays(1))}
+                  className="px-3 py-1.5 rounded-lg bg-cyan-600 hover:bg-cyan-500 text-sm font-medium text-white"
+                >
+                  + Direct Book Tomorrow
+                </button>
+              </div>
             </div>
             <div className="overflow-x-auto rounded-xl border border-slate-800">
               <table className="w-full text-sm text-left">

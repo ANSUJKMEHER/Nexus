@@ -147,6 +147,11 @@ export const nexusApi = {
     jsonFetch<InventoryView[]>(`${CORE}/v1/properties/${propertyId}/availability?from=${from}&to=${to}`),
   getRates: (propertyId: string, from: string, to: string) =>
     jsonFetch<RateDayView[]>(`${CORE}/v1/properties/${propertyId}/rates?from=${from}&to=${to}`),
+  updateRates: (roomTypeId: string, ratePlanId: string, from: string, to: string, priceMinor: number, currency: string) =>
+    jsonFetch<RateDayView[]>(`${CORE}/v1/room-types/${roomTypeId}/rates`, {
+      method: "PUT",
+      body: JSON.stringify({ ratePlanId, from, to, priceMinor, currency }),
+    }),
   getReservations: () => jsonFetch<ReservationView[]>(`${CORE}/v1/reservations?limit=25`),
   createQuickBooking: (propertyId: string, roomTypeId: string, stayDate: string) =>
     jsonFetch<ReservationView>(`${CORE}/v1/reservations`, {
