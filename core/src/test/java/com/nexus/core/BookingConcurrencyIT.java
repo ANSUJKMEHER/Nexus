@@ -31,7 +31,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * Runs automatically in CI via maven-failsafe-plugin (`mvn verify`).
  */
 @SpringBootTest(properties = {
-        "spring.task.scheduling.enabled=false"
+        "nexus.scheduling.enabled=false"
 })
 @Testcontainers(disabledWithoutDocker = true)
 class BookingConcurrencyIT {

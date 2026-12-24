@@ -1,5 +1,6 @@
 package com.nexus.core;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.contracts.EventEnvelope;
 import com.nexus.core.outbox.OutboxPublisher;
 import com.nexus.core.reservation.ReservationService;
@@ -31,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.*;
  * Direct booking -> atomic DB commit -> outbox_event PENDING -> OutboxPublisher -> Kafka topic -> PUBLISHED!
  */
 @SpringBootTest(properties = {
-        "spring.task.scheduling.enabled=false",
+        "nexus.scheduling.enabled=false",
         "nexus.outbox.enabled=true"
 })
 @Testcontainers(disabledWithoutDocker = true)
@@ -59,6 +60,7 @@ class KafkaOutboxPipelineIT {
 
     @Autowired ReservationService reservationService;
     @Autowired OutboxPublisher outboxPublisher;
+    @Autowired ObjectMapper mapper;
     @Autowired JdbcClient jdbc;
 
     @Test
@@ -91,9 +93,16 @@ class KafkaOutboxPipelineIT {
             while (System.currentTimeMillis() < deadline && !foundInventoryEvent) {
                 ConsumerRecords<String, String> records = consumer.poll(Duration.ofMillis(500));
                 for (var rec : records) {
-                    if (expectedKey.equals(rec.key()) && rec.value().contains("\"eventType\":\"inventory.changed.v1\"")) {
-                        foundInventoryEvent = true;
-                        break;
+                    if (expectedKey.equals(rec.key())) {
+                        try {
+                            var node = mapper.readTree(rec.value());
+                            if ("inventory.changed.v1".equals(node.path("eventType").asText())) {
+                                foundInventoryEvent = true;
+                                break;
+                            }
+                        } catch (Exception ignored) {
+                            // Ignore unrelated/malformed messages
+                        }
                     }
                 }
             }
