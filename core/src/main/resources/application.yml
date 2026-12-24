@@ -1,0 +1,74 @@
+server:
+  port: ${SERVER_PORT:8080}
+  shutdown: graceful
+
+spring:
+  application:
+    name: nexus-core
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/nexus?currentSchema=core}
+    username: ${DB_USER:core_user}
+    password: ${DB_PASSWORD:core_dev_password}
+    hikari:
+      maximum-pool-size: 20
+      minimum-idle: 5
+      connection-timeout: 4000
+      pool-name: nexus-core-pool
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+    properties:
+      hibernate:
+        default_schema: core
+  flyway:
+    enabled: true
+    schemas: core
+    locations: classpath:db/migration
+  kafka:
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      key-serializer: org.apache.kafka.common.serialization.StringSerializer
+      value-serializer: org.apache.kafka.common.serialization.StringSerializer
+      acks: all
+      retries: 3
+      properties:
+        enable.idempotence: true
+        max.in.flight.requests.per.connection: 5
+  jackson:
+    serialization:
+      write-dates-as-timestamps: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics,prometheus
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  metrics:
+    tags:
+      application: nexus-core
+
+nexus:
+  internal-token: ${NEXUS_INTERNAL_TOKEN:nexus-internal-dev-token}
+  auth:
+    enforce-api-auth: ${NEXUS_ENFORCE_API_AUTH:false}
+  outbox:
+    enabled: ${NEXUS_OUTBOX_ENABLED:true}
+    poll-interval-ms: 500
+    batch-size: 50
+  holds:
+    reaper-interval-ms: 5000
+    default-ttl-seconds: 600
+  ingestion:
+    processor-interval-ms: 500
+    max-clock-skew-seconds: 300
+    secrets:
+      CHANNEL_A: ${NEXUS_CHANNEL_A_SECRET:secret-channel-a-dev}
+      CHANNEL_B: ${NEXUS_CHANNEL_B_SECRET:secret-channel-b-dev}
+      CHANNEL_C: ${NEXUS_CHANNEL_C_SECRET:secret-channel-c-dev}
+  cors:
+    allowed-origins: ${NEXUS_CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}

@@ -1,0 +1,60 @@
+openapi: 3.1.0
+info:
+  title: Nexus Channel Webhook Contract
+  version: 1.0.0
+  description: Signed inbound ARI/reservation webhook contract between external OTAs and Nexus Core.
+paths:
+  /v1/webhooks/channels/{channelCode}/events:
+    post:
+      summary: Submit an external channel reservation event (CREATE, MODIFY, CANCEL)
+      parameters:
+        - name: channelCode
+          in: path
+          required: true
+          schema:
+            type: string
+            enum: [CHANNEL_A, CHANNEL_B, CHANNEL_C]
+        - name: X-Nexus-Signature
+          in: header
+          required: true
+          schema: { type: string }
+          description: Hex HMAC-SHA256 of "<timestamp>.<rawBody>"
+        - name: X-Nexus-Timestamp
+          in: header
+          required: true
+          schema: { type: string }
+          description: Unix epoch seconds (must be within +/- 300s)
+        - name: X-Nexus-Key-Id
+          in: header
+          required: false
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - externalEventId
+                - externalReservationId
+                - externalRevision
+                - eventType
+              properties:
+                externalEventId: { type: string }
+                externalReservationId: { type: string }
+                externalRevision: { type: integer, minimum: 1 }
+                eventType: { type: string, enum: [CREATE, MODIFY, CANCEL] }
+                externalRoomCode: { type: string }
+                externalRateCode: { type: string }
+                checkIn: { type: string, format: date }
+                checkOut: { type: string, format: date }
+                qty: { type: integer, minimum: 1 }
+                unitPriceMinor: { type: integer, minimum: 0 }
+                currency: { type: string, minLength: 3, maxLength: 3 }
+      responses:
+        "202":
+          description: Durably persisted into inbound_message inbox for idempotent processing
+        "401":
+          description: Invalid HMAC signature or expired timestamp replay window
+        "404":
+          description: Unknown channel code

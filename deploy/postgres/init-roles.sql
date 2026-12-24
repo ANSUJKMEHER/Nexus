@@ -1,0 +1,29 @@
+-- Least-privilege schema isolation for Nexus Core and Distribution Worker
+CREATE SCHEMA IF NOT EXISTS core;
+CREATE SCHEMA IF NOT EXISTS distribution;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'core_user') THEN
+        CREATE ROLE core_user WITH LOGIN PASSWORD 'core_dev_password';
+    END IF;
+    IF NOT EXISTS (SELECT FROM pg_catalog.pg_roles WHERE rolname = 'dist_user') THEN
+        CREATE ROLE dist_user WITH LOGIN PASSWORD 'dist_dev_password';
+    END IF;
+END
+$$;
+
+GRANT USAGE, CREATE ON SCHEMA core TO core_user;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA core TO core_user;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA core TO core_user;
+ALTER DEFAULT PRIVILEGES IN SCHEMA core GRANT ALL PRIVILEGES ON TABLES TO core_user;
+ALTER DEFAULT PRIVILEGES IN SCHEMA core GRANT ALL PRIVILEGES ON SEQUENCES TO core_user;
+
+GRANT USAGE, CREATE ON SCHEMA distribution TO dist_user;
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA distribution TO dist_user;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA distribution TO dist_user;
+ALTER DEFAULT PRIVILEGES IN SCHEMA distribution GRANT ALL PRIVILEGES ON TABLES TO dist_user;
+ALTER DEFAULT PRIVILEGES IN SCHEMA distribution GRANT ALL PRIVILEGES ON SEQUENCES TO dist_user;
+
+REVOKE ALL ON SCHEMA core FROM dist_user;
+REVOKE ALL ON SCHEMA distribution FROM core_user;

@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexus.local/schemas/inventory-changed-v1.schema.json",
+  "title": "InventoryChangedEventV1",
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "occurredAt",
+    "partitionKey",
+    "payload"
+  ],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "const": "inventory.changed.v1" },
+    "schemaVersion": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "partitionKey": { "type": "string" },
+    "headers": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "propertyId",
+        "roomTypeId",
+        "stayDate",
+        "version",
+        "availableQty",
+        "physicalNetQty",
+        "totalSellable",
+        "overbookingLimit",
+        "minLos",
+        "stopSell",
+        "reason"
+      ],
+      "properties": {
+        "propertyId": { "type": "string", "format": "uuid" },
+        "roomTypeId": { "type": "string", "format": "uuid" },
+        "stayDate": { "type": "string", "format": "date" },
+        "version": { "type": "integer", "minimum": 1 },
+        "availableQty": { "type": "integer" },
+        "physicalNetQty": { "type": "integer" },
+        "totalSellable": { "type": "integer", "minimum": 0 },
+        "overbookingLimit": { "type": "integer", "minimum": 0 },
+        "minLos": { "type": "integer", "minimum": 1 },
+        "stopSell": { "type": "boolean" },
+        "reason": { "type": "string" }
+      }
+    }
+  }
+}
