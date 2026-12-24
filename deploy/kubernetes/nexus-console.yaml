@@ -1,0 +1,39 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: nexus-console
+  namespace: nexus
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: nexus-console
+  template:
+    metadata:
+      labels:
+        app: nexus-console
+    spec:
+      containers:
+        - name: console
+          image: ghcr.io/ansujkmeher/nexus-console:latest
+          ports:
+            - containerPort: 80
+          resources:
+            requests:
+              cpu: 50m
+              memory: 64Mi
+            limits:
+              cpu: 200m
+              memory: 128Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: nexus-console
+  namespace: nexus
+spec:
+  selector:
+    app: nexus-console
+  ports:
+    - port: 80
+      targetPort: 80

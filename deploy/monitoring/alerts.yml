@@ -1,0 +1,29 @@
+groups:
+  - name: nexus_ari_alerts
+    rules:
+      - alert: NexusChannelCircuitOpen
+        expr: resilience4j_circuitbreaker_state{state="open"} == 1
+        for: 1m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Partner channel circuit breaker OPEN ({{ $labels.name }})"
+          description: "Outbound ARI distribution paused for {{ $labels.name }}; updates are coalescing safely in channel_sync_state."
+
+      - alert: NexusOutboxPublishFailures
+        expr: rate(nexus_outbox_failed_total[5m]) > 0.2
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Transactional outbox experiencing Kafka publish failures"
+          description: "Check Kafka broker health or Toxiproxy fault injection. Bookings continue committing durably to PostgreSQL."
+
+      - alert: NexusDistributionFailureSpike
+        expr: rate(nexus_distribution_sync_failure_total[5m]) > 1
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Elevated distribution sync failures"
+          description: "Inspect DLQ and channel health matrix in Nexus Ops Console."

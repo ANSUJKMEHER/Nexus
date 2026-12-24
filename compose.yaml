@@ -131,6 +131,7 @@ services:
     container_name: nexus-prometheus
     volumes:
       - ./deploy/monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/monitoring/alerts.yml:/etc/prometheus/alerts.yml:ro
     ports:
       - "9090:9090"
     profiles: ["observability", "full"]

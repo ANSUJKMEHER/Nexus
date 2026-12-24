@@ -95,7 +95,21 @@ k6 run benchmarks/k6/flash-sale-contention.js
 k6 run benchmarks/k6/steady-state-reads.js
 ```
 
-> **Transparency note:** Benchmark results are intentionally not fabricated in this README; run the k6 scripts against your target hardware and record outputs under `benchmarks/results/`.
+### Verified Test Matrix (GitHub Actions CI)
+
+| Suite | Type | Verified Scope |
+| :--- | :--- | :--- |
+| `ReservationMathTest` | Unit | Net-delta date shift, oversell math, canonical lock sorting |
+| `ChannelRevisionPolicyTest` | Unit | Cancel-before-create tombstones, terminal cancel, duplicate & conflict rules, HMAC |
+| `ChannelWebhookControllerTest` | MockMvc | Missing/invalid HMAC → `401`, unknown channel → `404`, valid HMAC → `202 Accepted` |
+| `InventoryEventContractTest` | Contract | Serialized Kafka envelope validated against JSON Schema Draft 2020-12 |
+| `ModularityTests` | Architecture | Spring Modulith DAG verification (zero illegal/cyclic dependencies) |
+| `BookingConcurrencyIT` | Testcontainers PG 17 | 50-vs-10 concurrency, idempotency replay/`422`, hold conversion, tombstones, force-accept oversell + auto `stop_sell`, net-delta modify, duplicate webhook, `PAYLOAD_CONFLICT`, hold reaper, outbox pruning |
+| `DistributionSyncIT` | Testcontainers PG 17 | Burst coalescing, monotonic version fencing, `processed_event` dedup |
+| `BackoffPolicyTest` | Unit | Full-jitter exponential backoff cap & retryable vs non-retryable HTTP classification |
+| `SimulatorStoreTest` | Unit | Version-fenced Channel A vs version-blind Channel B behavior |
+
+> **Transparency note:** k6 load-benchmark numbers are intentionally not fabricated in this README; follow [docs/testing-and-benchmarking.md](docs/testing-and-benchmarking.md) to record hardware-attributed results under `benchmarks/results/`.
 
 ---
 

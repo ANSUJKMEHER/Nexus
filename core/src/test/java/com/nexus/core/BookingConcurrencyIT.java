@@ -3,6 +3,7 @@ package com.nexus.core;
 import com.nexus.core.common.NexusException;
 import com.nexus.core.ingestion.ChannelIngestionService;
 import com.nexus.core.inventory.InventoryService;
+import com.nexus.core.outbox.OutboxRetentionJob;
 import com.nexus.core.reservation.ReservationService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -55,6 +56,7 @@ class BookingConcurrencyIT {
     @Autowired ReservationService reservationService;
     @Autowired InventoryService inventoryService;
     @Autowired ChannelIngestionService ingestionService;
+    @Autowired OutboxRetentionJob retentionJob;
     @Autowired JdbcClient jdbc;
 
     @Test
@@ -221,6 +223,73 @@ class BookingConcurrencyIT {
         assertEquals(2L, modified.version());
         assertEquals(0, queryInt("SELECT confirmed_direct FROM core.inventory_day WHERE room_type_id = :rt AND stay_date = :d", ROOM_DLX, d1));
         assertEquals(2, queryInt("SELECT confirmed_direct FROM core.inventory_day WHERE room_type_id = :rt AND stay_date = :d", ROOM_DLX, d2));
+    }
+
+    @Test
+    void duplicateWebhookCreatesSingleReservationAndPayloadConflictRaisesIncident() {
+        LocalDate checkIn = LocalDate.now().plusDays(40);
+        LocalDate checkOut = checkIn.plusDays(1);
+        String extResId = "OTA-DUP-" + UUID.randomUUID().toString().substring(0, 8);
+        String evtId = "ev-dup-" + extResId;
+
+        String body = """
+                {"externalEventId":"%s","externalReservationId":"%s","externalRevision":1,
+                 "eventType":"CREATE","externalRoomCode":"A-BLR-DLX","checkIn":"%s","checkOut":"%s",
+                 "qty":1,"unitPriceMinor":850000,"currency":"INR"}
+                """.formatted(evtId, extResId, checkIn, checkOut);
+
+        var firstAck = ingestionService.enqueueWebhook("CHANNEL_A", body);
+        var dupAck = ingestionService.enqueueWebhook("CHANNEL_A", body);
+        assertFalse(firstAck.duplicate());
+        assertTrue(dupAck.duplicate());
+        ingestionService.processPendingMessages();
+        assertEquals(1, queryInt("SELECT confirmed_channel FROM core.inventory_day WHERE room_type_id = :rt AND stay_date = :d", ROOM_DLX, checkIn));
+
+        // Same externalRevision=1 with a NEW eventId and DIFFERENT payload -> must flag PAYLOAD_CONFLICT
+        String conflictingBody = """
+                {"externalEventId":"ev-conf-%s","externalReservationId":"%s","externalRevision":1,
+                 "eventType":"CREATE","externalRoomCode":"A-BLR-DLX","checkIn":"%s","checkOut":"%s",
+                 "qty":4,"unitPriceMinor":990000,"currency":"INR"}
+                """.formatted(extResId, extResId, checkIn, checkOut);
+        ingestionService.enqueueWebhook("CHANNEL_A", conflictingBody);
+        ingestionService.processPendingMessages();
+
+        String conflictStatus = jdbc.sql("SELECT status FROM core.inbound_message WHERE external_event_id = :eid")
+                .param("eid", "ev-conf-" + extResId).query(String.class).single();
+        assertEquals("CONFLICT", conflictStatus);
+
+        int conflictIncidents = jdbc.sql("""
+                SELECT COUNT(*) FROM core.oversell_incident
+                WHERE incident_type = 'PAYLOAD_CONFLICT' AND status = 'OPEN'
+                """).query(Integer.class).single();
+        assertTrue(conflictIncidents >= 1);
+    }
+
+    @Test
+    void holdReaperReleasesExpiredInventoryAndRetentionPrunesOldOutboxRows() {
+        LocalDate stayDate = LocalDate.now().plusDays(45);
+        var hold = inventoryService.createHold(PROPERTY_ID,
+                List.of(new InventoryService.NightDemand(ROOM_DLX, stayDate, 3)), 10);
+        // Backdate expires_at to simulate elapsed TTL
+        jdbc.sql("UPDATE core.inventory_hold SET expires_at = now() - interval '1 minute' WHERE id = :id")
+                .param("id", hold.holdId()).update();
+
+        inventoryService.expireStaleHolds();
+        assertEquals(0, queryInt("SELECT held_qty FROM core.inventory_day WHERE room_type_id = :rt AND stay_date = :d", ROOM_DLX, stayDate));
+        String holdStatus = jdbc.sql("SELECT status FROM core.inventory_hold WHERE id = :id")
+                .param("id", hold.holdId()).query(String.class).single();
+        assertEquals("EXPIRED", holdStatus);
+
+        // Insert old PUBLISHED outbox row & verify retention prunes it
+        UUID oldId = UUID.randomUUID();
+        jdbc.sql("""
+                INSERT INTO core.outbox_event (id, aggregate_type, aggregate_id, event_type, topic, partition_key, headers, payload, status, published_at)
+                VALUES (:id, 'TEST', 'old', 'inventory.changed.v1', 't', 'k', '{}'::jsonb, '{}'::jsonb, 'PUBLISHED', now() - interval '14 days')
+                """).param("id", oldId).update();
+        retentionJob.pruneExpiredRows();
+        int remaining = jdbc.sql("SELECT COUNT(*) FROM core.outbox_event WHERE id = :id")
+                .param("id", oldId).query(Integer.class).single();
+        assertEquals(0, remaining);
     }
 
     private int queryInt(String sql, UUID rt, LocalDate date) {
