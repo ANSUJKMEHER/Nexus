@@ -8,7 +8,6 @@ import com.nexus.core.reservation.ReservationService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -100,7 +99,6 @@ public class ChannelIngestionService {
         return new InboundAck(id, "ACCEPTED", false);
     }
 
-    @Scheduled(fixedDelayString = "${nexus.ingestion.processor-interval-ms:500}")
     public void processPendingMessages() {
         List<UUID> ids = jdbc.sql("""
                 SELECT id FROM core.inbound_message
