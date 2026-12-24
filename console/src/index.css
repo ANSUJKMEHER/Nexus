@@ -3,10 +3,33 @@
 @tailwind utilities;
 
 @layer base {
+  html {
+    font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+    scroll-behavior: smooth;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+
   button:focus-visible,
   a:focus-visible,
   input:focus-visible,
   select:focus-visible {
     @apply outline-none ring-2 ring-cyan-400 ring-offset-2 ring-offset-slate-950;
   }
+}
+
+/* Subtle engineering blueprint dot grid */
+.ops-backdrop {
+  background-image: radial-gradient(rgba(148, 163, 184, 0.08) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
