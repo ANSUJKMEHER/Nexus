@@ -504,9 +504,39 @@ export default function App() {
                       {fp.offline ? "OFFLINE (Restore)" : "ONLINE (Kill)"}
                     </button>
                   </div>
-                  <div className="text-xs text-slate-400 space-y-1">
-                    <p>Latency: {fp.latencyMs} ms</p>
-                    <p>Error Rate: {Math.round(fp.errorRate * 100)}%</p>
+                  <div className="text-xs text-slate-300 space-y-3">
+                    <label className="block space-y-1">
+                      <span className="flex justify-between text-slate-400">
+                        <span>Latency Injection</span>
+                        <span className="font-mono text-slate-200">{fp.latencyMs} ms</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={2000}
+                        step={50}
+                        value={fp.latencyMs}
+                        aria-label={`Latency milliseconds for ${ch}`}
+                        onChange={(e) => toggleFault.mutate({ ch, patch: { latencyMs: Number(e.target.value) } })}
+                        className="w-full accent-cyan-500"
+                      />
+                    </label>
+                    <label className="block space-y-1">
+                      <span className="flex justify-between text-slate-400">
+                        <span>Error Rate (502)</span>
+                        <span className="font-mono text-slate-200">{Math.round(fp.errorRate * 100)}%</span>
+                      </span>
+                      <input
+                        type="range"
+                        min={0}
+                        max={100}
+                        step={5}
+                        value={Math.round(fp.errorRate * 100)}
+                        aria-label={`Error rate percentage for ${ch}`}
+                        onChange={(e) => toggleFault.mutate({ ch, patch: { errorRate: Number(e.target.value) / 100 } })}
+                        className="w-full accent-rose-500"
+                      />
+                    </label>
                   </div>
                   <button
                     onClick={() =>

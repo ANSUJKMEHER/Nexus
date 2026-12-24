@@ -1,6 +1,6 @@
 # Nexus — High-Performance Hotel ARI Channel Distribution & Reservation Engine
 
-[![Nexus CI](https://github.com/ANSUJKMEHER/nexus/actions/workflows/ci.yml/badge.svg)](https://github.com/ANSUJKMEHER/nexus/actions/workflows/ci.yml)
+[![Nexus CI](https://github.com/ANSUJKMEHER/Nexus/actions/workflows/ci.yml/badge.svg)](https://github.com/ANSUJKMEHER/Nexus/actions/workflows/ci.yml)
 
 Nexus is a backend-first, distributed **hospitality ARI (Availability, Rates & Inventory) channel distribution and reservation engine** built with **Java 21, Spring Boot 3.5, Spring Modulith, PostgreSQL, Apache Kafka, Resilience4j, Docker, Kubernetes, and React + TypeScript**.
 
@@ -105,7 +105,9 @@ k6 run benchmarks/k6/steady-state-reads.js
 | `InventoryEventContractTest` | Contract | Serialized Kafka envelope validated against JSON Schema Draft 2020-12 |
 | `ModularityTests` | Architecture | Spring Modulith DAG verification (zero illegal/cyclic dependencies) |
 | `BookingConcurrencyIT` | Testcontainers PG 17 | 50-vs-10 concurrency, idempotency replay/`422`, hold conversion, tombstones, force-accept oversell + auto `stop_sell`, net-delta modify, duplicate webhook, `PAYLOAD_CONFLICT`, hold reaper, outbox pruning |
-| `DistributionSyncIT` | Testcontainers PG 17 | Burst coalescing, monotonic version fencing, `processed_event` dedup |
+| `KafkaOutboxPipelineIT` | Testcontainers PG 17 + Kafka KRaft | Real booking → `outbox_event` → `OutboxPublisher` → `apache/kafka-native` broker → `KafkaConsumer` |
+| `DistributionSyncIT` | Testcontainers PG 17 | Burst coalescing, monotonic version fencing, `processed_event` dedup, advisory-locked reconciliation repair & `SKIPPED_STALE` fence |
+| `ChannelAdapterRouterTest` | Loopback HTTP | Exact wire formats for Channel A (versioned JSON), B (legacy snake_case, version-blind), C (path-param `seq`) |
 | `BackoffPolicyTest` | Unit | Full-jitter exponential backoff cap & retryable vs non-retryable HTTP classification |
 | `SimulatorStoreTest` | Unit | Version-fenced Channel A vs version-blind Channel B behavior |
 
