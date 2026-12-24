@@ -1,0 +1,22 @@
+server:
+  port: ${SERVER_PORT:8082}
+
+spring:
+  application:
+    name: nexus-channel-simulator
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+
+nexus:
+  sim:
+    core-webhook-base-url: ${CORE_WEBHOOK_BASE_URL:http://localhost:8080}
+    secrets:
+      CHANNEL_A: ${NEXUS_CHANNEL_A_SECRET:secret-channel-a-dev}
+      CHANNEL_B: ${NEXUS_CHANNEL_B_SECRET:secret-channel-b-dev}
+      CHANNEL_C: ${NEXUS_CHANNEL_C_SECRET:secret-channel-c-dev}
+    cors:
+      allowed-origins: ${NEXUS_CORS_ORIGINS:http://localhost:5173,http://127.0.0.1:5173}
