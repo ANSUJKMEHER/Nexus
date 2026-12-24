@@ -106,6 +106,7 @@ k6 run benchmarks/k6/steady-state-reads.js
 | `ModularityTests` | Architecture | Spring Modulith DAG verification (zero illegal/cyclic dependencies) |
 | `BookingConcurrencyIT` | Testcontainers PG 17 | 50-vs-10 concurrency, idempotency replay/`422`, hold conversion, tombstones, force-accept oversell + auto `stop_sell`, net-delta modify, duplicate webhook, `PAYLOAD_CONFLICT`, hold reaper, outbox pruning |
 | `KafkaOutboxPipelineIT` | Testcontainers PG 17 + Kafka KRaft | Real booking → `outbox_event` → `OutboxPublisher` → `apache/kafka-native` broker → `KafkaConsumer` |
+| `ChannelSyncDispatcherIT` | Testcontainers PG 17 + Resilience4j | Proves Channel B outage opens CB without blocking Channel A (`SYNCED`) & `400` routes immediately to DLQ (`NON_RETRYABLE`, 1 attempt) |
 | `DistributionSyncIT` | Testcontainers PG 17 | Burst coalescing, monotonic version fencing, `processed_event` dedup, advisory-locked reconciliation repair & `SKIPPED_STALE` fence |
 | `ChannelAdapterRouterTest` | Loopback HTTP | Exact wire formats for Channel A (versioned JSON), B (legacy snake_case, version-blind), C (path-param `seq`) |
 | `BackoffPolicyTest` | Unit | Full-jitter exponential backoff cap & retryable vs non-retryable HTTP classification |
@@ -132,4 +133,5 @@ k6 run benchmarks/k6/steady-state-reads.js
 - [ADR 0004: Force-Accept Oversell & Cancel Tombstones](docs/adr/0004-force-accept-oversell-and-tombstones.md)
 - [ADR 0005: Spring Boot 3.5 Baseline & Upgrade Path](docs/adr/0005-spring-boot-3-5-baseline-and-upgrade-path.md)
 - [Failure Modes & Recovery Playbook](docs/failure-modes.md)
+- [Interview Walkthrough Cheat-Sheet](docs/interview-walkthrough.md)
 - [AI-Assisted Engineering Log](docs/ai-log.md)

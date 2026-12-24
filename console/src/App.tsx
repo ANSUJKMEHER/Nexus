@@ -51,6 +51,13 @@ export default function App() {
     queryKey: ["availability"],
     queryFn: () => nexusApi.getAvailability(DEMO_PROPERTY_ID, isoPlusDays(0), isoPlusDays(6)),
   });
+  const rates = useQuery({
+    queryKey: ["rates"],
+    queryFn: () => nexusApi.getRates(DEMO_PROPERTY_ID, isoPlusDays(0), isoPlusDays(6)),
+  });
+  const rateByKey = new Map(
+    (rates.data ?? []).map((rt) => [`${rt.roomTypeId}:${rt.stayDate}`, rt]),
+  );
   const reservations = useQuery({ queryKey: ["reservations"], queryFn: nexusApi.getReservations });
   const incidents = useQuery({ queryKey: ["incidents"], queryFn: nexusApi.getIncidents });
   const inbound = useQuery({ queryKey: ["inbound"], queryFn: nexusApi.getInboundMessages });
@@ -239,6 +246,7 @@ export default function App() {
                     <th className="px-4 py-3">OTA</th>
                     <th className="px-4 py-3">Held</th>
                     <th className="px-4 py-3">Available</th>
+                    <th className="px-4 py-3">BAR Rate</th>
                     <th className="px-4 py-3">Stop Sell</th>
                     <th className="px-4 py-3">Ver</th>
                   </tr>
@@ -254,6 +262,12 @@ export default function App() {
                       <td className="px-4 py-2.5">{r.heldQty}</td>
                       <td className={`px-4 py-2.5 font-semibold ${r.availableQty < 0 ? "text-rose-400" : "text-emerald-400"}`}>
                         {r.availableQty}
+                      </td>
+                      <td className="px-4 py-2.5 font-mono text-xs text-slate-300">
+                        {(() => {
+                          const rate = rateByKey.get(`${r.roomTypeId}:${r.stayDate}`);
+                          return rate ? `${rate.currency} ${(rate.priceMinor / 100).toFixed(0)}` : "—";
+                        })()}
                       </td>
                       <td className="px-4 py-2.5">
                         <button

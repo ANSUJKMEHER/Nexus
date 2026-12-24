@@ -113,6 +113,17 @@ export interface ReconciliationRunView {
   finishedAt: string | null;
 }
 
+export interface RateDayView {
+  id: string;
+  roomTypeId: string;
+  roomTypeCode: string;
+  ratePlanId: string;
+  ratePlanCode: string;
+  stayDate: string;
+  priceMinor: number;
+  currency: string;
+}
+
 const CORE = import.meta.env.VITE_CORE_API ?? "/api/core";
 const DIST = import.meta.env.VITE_DIST_API ?? "/api/dist";
 const SIM = import.meta.env.VITE_SIM_API ?? "/api/sim";
@@ -134,6 +145,8 @@ export const nexusApi = {
   getProperties: () => jsonFetch<PropertyDto[]>(`${CORE}/v1/properties`),
   getAvailability: (propertyId: string, from: string, to: string) =>
     jsonFetch<InventoryView[]>(`${CORE}/v1/properties/${propertyId}/availability?from=${from}&to=${to}`),
+  getRates: (propertyId: string, from: string, to: string) =>
+    jsonFetch<RateDayView[]>(`${CORE}/v1/properties/${propertyId}/rates?from=${from}&to=${to}`),
   getReservations: () => jsonFetch<ReservationView[]>(`${CORE}/v1/reservations?limit=25`),
   createQuickBooking: (propertyId: string, roomTypeId: string, stayDate: string) =>
     jsonFetch<ReservationView>(`${CORE}/v1/reservations`, {
