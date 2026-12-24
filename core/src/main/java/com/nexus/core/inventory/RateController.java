@@ -1,6 +1,8 @@
 package com.nexus.core.inventory;
 
+import com.nexus.contracts.RateChangedEvent;
 import com.nexus.core.common.NexusException;
+import com.nexus.core.outbox.OutboxWriter;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
@@ -25,10 +27,12 @@ import java.util.UUID;
 @RequestMapping("/v1")
 public class RateController {
     private final JdbcClient jdbc;
+    private final OutboxWriter outbox;
     private final Clock clock;
 
-    public RateController(JdbcClient jdbc, Clock clock) {
+    public RateController(JdbcClient jdbc, OutboxWriter outbox, Clock clock) {
         this.jdbc = jdbc;
+        this.outbox = outbox;
         this.clock = clock;
     }
 
@@ -76,15 +80,16 @@ public class RateController {
             throw NexusException.unprocessable("INVALID_DATE_RANGE", "Update range must be valid and <= 180 days.");
         }
         var meta = jdbc.sql("""
-                SELECT rt.code AS rt_code, p.currency AS prop_cur
+                SELECT rt.code AS rt_code, p.currency AS prop_cur, p.id::text AS prop_id
                 FROM core.room_type rt
                 JOIN core.property p ON p.id = rt.property_id
                 WHERE rt.id = :rtId
                 """)
                 .param("rtId", roomTypeId)
-                .query((rs, i) -> new String[]{rs.getString("rt_code"), rs.getString("prop_cur").trim()})
+                .query((rs, i) -> new String[]{rs.getString("rt_code"), rs.getString("prop_cur").trim(), rs.getString("prop_id")})
                 .optional()
                 .orElseThrow(() -> NexusException.notFound("ROOM_TYPE_NOT_FOUND", "Unknown room type: " + roomTypeId));
+        UUID propertyId = UUID.fromString(meta[2]);
 
         String rpCode = jdbc.sql("SELECT code FROM core.rate_plan WHERE id = :rpId")
                 .param("rpId", req.ratePlanId())
@@ -114,6 +119,8 @@ public class RateController {
                     .query(UUID.class)
                     .single();
             out.add(new RateDayView(id, roomTypeId, meta[0], req.ratePlanId(), rpCode, date, req.priceMinor(), currency));
+            outbox.enqueueRateChanged(new RateChangedEvent(
+                    propertyId, roomTypeId, req.ratePlanId(), date, req.priceMinor(), currency, "MANUAL_RATE_UPDATE"));
         }
         return out;
     }

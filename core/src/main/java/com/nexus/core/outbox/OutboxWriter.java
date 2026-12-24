@@ -4,6 +4,7 @@ import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.nexus.contracts.EventEnvelope;
 import com.nexus.contracts.InventoryChangedEvent;
+import com.nexus.contracts.RateChangedEvent;
 import com.nexus.contracts.ReservationChangedEvent;
 import io.micrometer.tracing.Span;
 import io.micrometer.tracing.Tracer;
@@ -46,6 +47,20 @@ public class OutboxWriter {
         );
         insert("INVENTORY_DAY", event.partitionKey(), EventEnvelope.TOPIC_INVENTORY_CHANGED,
                 "inventory.changed.v1", event.partitionKey(), envelope);
+    }
+
+    public void enqueueRateChanged(RateChangedEvent event) {
+        EventEnvelope<RateChangedEvent> envelope = new EventEnvelope<>(
+                UUID.randomUUID(),
+                "rate.changed.v1",
+                1,
+                Instant.now(clock),
+                event.partitionKey(),
+                currentTraceHeaders(),
+                event
+        );
+        insert("RATE_DAY", event.partitionKey(), EventEnvelope.TOPIC_RATE_CHANGED,
+                "rate.changed.v1", event.partitionKey(), envelope);
     }
 
     public void enqueueReservationChanged(ReservationChangedEvent event) {

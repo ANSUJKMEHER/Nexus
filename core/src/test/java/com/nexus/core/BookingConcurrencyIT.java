@@ -3,6 +3,7 @@ package com.nexus.core;
 import com.nexus.core.common.NexusException;
 import com.nexus.core.ingestion.ChannelIngestionService;
 import com.nexus.core.inventory.InventoryService;
+import com.nexus.core.inventory.RateController;
 import com.nexus.core.outbox.OutboxRetentionJob;
 import com.nexus.core.reservation.ReservationService;
 import org.junit.jupiter.api.Test;
@@ -55,6 +56,7 @@ class BookingConcurrencyIT {
 
     @Autowired ReservationService reservationService;
     @Autowired InventoryService inventoryService;
+    @Autowired RateController rateController;
     @Autowired ChannelIngestionService ingestionService;
     @Autowired OutboxRetentionJob retentionJob;
     @Autowired JdbcClient jdbc;
@@ -290,6 +292,50 @@ class BookingConcurrencyIT {
         int remaining = jdbc.sql("SELECT COUNT(*) FROM core.outbox_event WHERE id = :id")
                 .param("id", oldId).query(Integer.class).single();
         assertEquals(0, remaining);
+    }
+
+    @Test
+    void minLosRestrictionRejectsShortDirectStayAndAllowsQualifiedStay() {
+        LocalDate d1 = LocalDate.now().plusDays(50);
+        LocalDate d2 = d1.plusDays(1);
+        LocalDate d3 = d1.plusDays(2);
+        inventoryService.bulkUpdateInventory(ROOM_DLX,
+                new InventoryService.BulkInventoryUpdate(d1, d1, null, null, 3, null), null);
+
+        NexusException ex = assertThrows(NexusException.class, () -> reservationService.createDirectReservation(
+                new ReservationService.CreateDirectCommand(
+                        PROPERTY_ID, null, "SHORT-STAY", "INR",
+                        List.of(new ReservationService.LineInput(ROOM_DLX, null, d1, 1, 850000, "INR"))),
+                "idem-minlos-fail"));
+        assertEquals("MIN_LOS_NOT_MET", ex.getCode());
+
+        var ok = reservationService.createDirectReservation(
+                new ReservationService.CreateDirectCommand(
+                        PROPERTY_ID, null, "LONG-STAY", "INR",
+                        List.of(
+                                new ReservationService.LineInput(ROOM_DLX, null, d1, 1, 850000, "INR"),
+                                new ReservationService.LineInput(ROOM_DLX, null, d2, 1, 850000, "INR"),
+                                new ReservationService.LineInput(ROOM_DLX, null, d3, 1, 850000, "INR"))),
+                "idem-minlos-ok");
+        assertEquals("CONFIRMED", ok.reservation().status());
+    }
+
+    @Test
+    void bulkRateUpdateUpsertsMinorUnitsAndEnqueuesRateOutboxEvent() {
+        UUID ratePlanId = UUID.fromString("bbbbbbbb-0000-0000-0000-000000000001");
+        LocalDate d1 = LocalDate.now().plusDays(55);
+        LocalDate d2 = d1.plusDays(1);
+
+        var updated = rateController.bulkUpdateRates(ROOM_DLX,
+                new RateController.BulkRateUpdateReq(ratePlanId, d1, d2, 1299000L, "INR"));
+        assertEquals(2, updated.size());
+        assertEquals(1299000L, updated.getFirst().priceMinor());
+
+        int rateEvents = jdbc.sql("""
+                SELECT COUNT(*) FROM core.outbox_event
+                WHERE event_type = 'rate.changed.v1' AND partition_key = :pk
+                """).param("pk", ROOM_DLX + ":" + ratePlanId + ":" + d1).query(Integer.class).single();
+        assertEquals(1, rateEvents);
     }
 
     private int queryInt(String sql, UUID rt, LocalDate date) {

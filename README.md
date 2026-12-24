@@ -102,9 +102,9 @@ k6 run benchmarks/k6/steady-state-reads.js
 | `ReservationMathTest` | Unit | Net-delta date shift, oversell math, canonical lock sorting |
 | `ChannelRevisionPolicyTest` | Unit | Cancel-before-create tombstones, terminal cancel, duplicate & conflict rules, HMAC |
 | `ChannelWebhookControllerTest` | MockMvc | Missing/invalid HMAC → `401`, unknown channel → `404`, valid HMAC → `202 Accepted` |
-| `InventoryEventContractTest` | Contract | Serialized Kafka envelope validated against JSON Schema Draft 2020-12 |
+| `InventoryEventContractTest` | Contract | Validates `inventory.changed.v1` and `rate.changed.v1` envelopes against JSON Schema Draft 2020-12 |
 | `ModularityTests` | Architecture | Spring Modulith DAG verification (zero illegal/cyclic dependencies) |
-| `BookingConcurrencyIT` | Testcontainers PG 17 | 50-vs-10 concurrency, idempotency replay/`422`, hold conversion, tombstones, force-accept oversell + auto `stop_sell`, net-delta modify, duplicate webhook, `PAYLOAD_CONFLICT`, hold reaper, outbox pruning |
+| `BookingConcurrencyIT` | Testcontainers PG 17 | 50-vs-10 concurrency, idempotency replay/`422`, hold conversion, tombstones, force-accept oversell + auto `stop_sell`, net-delta modify, duplicate webhook, `PAYLOAD_CONFLICT`, hold reaper, outbox pruning, `min_los` restriction enforcement, bulk rate upsert + `rate.changed.v1` outbox |
 | `KafkaOutboxPipelineIT` | Testcontainers PG 17 + Kafka KRaft | Real booking → `outbox_event` → `OutboxPublisher` → `apache/kafka-native` broker → `KafkaConsumer` |
 | `ChannelSyncDispatcherIT` | Testcontainers PG 17 + Resilience4j | Proves Channel B outage opens CB without blocking Channel A (`SYNCED`) & `400` routes immediately to DLQ (`NON_RETRYABLE`, 1 attempt) |
 | `DistributionSyncIT` | Testcontainers PG 17 | Burst coalescing, monotonic version fencing, `processed_event` dedup, advisory-locked reconciliation repair & `SKIPPED_STALE` fence |

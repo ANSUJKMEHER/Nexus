@@ -1,0 +1,46 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://nexus.local/schemas/rate-changed-v1.schema.json",
+  "title": "RateChangedEventV1",
+  "type": "object",
+  "required": [
+    "eventId",
+    "eventType",
+    "schemaVersion",
+    "occurredAt",
+    "partitionKey",
+    "payload"
+  ],
+  "properties": {
+    "eventId": { "type": "string", "format": "uuid" },
+    "eventType": { "const": "rate.changed.v1" },
+    "schemaVersion": { "const": 1 },
+    "occurredAt": { "type": "string", "format": "date-time" },
+    "partitionKey": { "type": "string" },
+    "headers": {
+      "type": "object",
+      "additionalProperties": { "type": "string" }
+    },
+    "payload": {
+      "type": "object",
+      "required": [
+        "propertyId",
+        "roomTypeId",
+        "ratePlanId",
+        "stayDate",
+        "priceMinor",
+        "currency",
+        "reason"
+      ],
+      "properties": {
+        "propertyId": { "type": "string", "format": "uuid" },
+        "roomTypeId": { "type": "string", "format": "uuid" },
+        "ratePlanId": { "type": "string", "format": "uuid" },
+        "stayDate": { "type": "string", "format": "date" },
+        "priceMinor": { "type": "integer", "minimum": 0 },
+        "currency": { "type": "string", "minLength": 3, "maxLength": 3 },
+        "reason": { "type": "string" }
+      }
+    }
+  }
+}

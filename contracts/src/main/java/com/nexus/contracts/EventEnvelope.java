@@ -18,6 +18,7 @@ public record EventEnvelope<T>(
         T payload
 ) {
     public static final String TOPIC_INVENTORY_CHANGED = "nexus.inventory.changed.v1";
+    public static final String TOPIC_RATE_CHANGED = "nexus.rate.changed.v1";
     public static final String TOPIC_RESERVATION_CHANGED = "nexus.reservation.changed.v1";
     public static final String TOPIC_INVENTORY_DLT = "nexus.inventory.changed.v1.dlt";
     public static final String TRACEPARENT_HEADER = "traceparent";

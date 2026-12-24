@@ -12,7 +12,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "21"
@@ -40,3 +40,11 @@ jobs:
           node-version: "22"
       - run: npm install
       - run: npm run build
+
+  manifests:
+    name: Validate Kubernetes Kustomize Manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Render Kustomize overlay
+        run: kubectl kustomize deploy/kubernetes > /tmp/nexus-rendered.yaml && wc -l /tmp/nexus-rendered.yaml

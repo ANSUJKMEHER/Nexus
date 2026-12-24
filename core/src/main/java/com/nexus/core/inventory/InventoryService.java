@@ -255,6 +255,23 @@ public class InventoryService {
     public void claimDirectStrict(List<NightDemand> rawLines, String reason) {
         List<NightDemand> lines = sortDemands(rawLines);
         Instant now = clock.instant();
+        // Enforce min_los hospitality ARI restriction across distinct stay nights in this reservation
+        int stayLength = (int) lines.stream().map(NightDemand::stayDate).distinct().count();
+        for (NightDemand d : lines) {
+            Integer minLos = jdbc.sql("""
+                    SELECT min_los FROM core.inventory_day
+                    WHERE room_type_id = :rt AND stay_date = :d
+                    """)
+                    .param("rt", d.roomTypeId())
+                    .param("d", Date.valueOf(d.stayDate()))
+                    .query(Integer.class)
+                    .optional()
+                    .orElse(1);
+            if (stayLength < minLos) {
+                throw NexusException.unprocessable("MIN_LOS_NOT_MET",
+                        "Stay on " + d.stayDate() + " requires minimum length of stay " + minLos + " nights (got " + stayLength + ").");
+            }
+        }
         // Conditional atomic update ordered deterministically to eliminate deadlocks
         for (NightDemand d : lines) {
             int updated = jdbc.sql("""
